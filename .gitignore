@@ -22,3 +22,6 @@ tokens.json
 
 # OpenTUI app dependencies
 node_modules/
+
+# Project skills (agent instructions, not part of the package)
+.agents/
