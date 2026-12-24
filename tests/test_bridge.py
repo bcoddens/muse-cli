@@ -386,6 +386,20 @@ class PollingTest(unittest.TestCase):
         self.assertEqual(self.messages(), [3])
         self.assertTrue(self.events[-1][1]["message"]["push"])
 
+    def test_commentary_is_shown_but_is_not_the_reply(self):
+        self.b.dispatch("send", {"text": "hi"})
+        early = ev(3, text="Let me look")
+        early["payload"]["metadata"] = {"message_kind": "commentary"}
+        self.gw.events.append(early)
+        self.advance(1)
+        self.assertTrue(self.events[-1][1]["message"]["commentary"])
+        self.advance(bridge.QUIET + 1)
+        self.assertTrue(self.b.tracker.sending)
+        self.gw.events.append(ev(4))
+        self.advance(1)
+        self.assertEqual(self.messages(), [3, 4])
+        self.assertTrue(self.b.tracker.got_reply)
+
     def test_main_chat_keeps_its_name(self):
         res = self.b.dispatch("open", {"session_id": None, "title": "About the weather"})
         self.assertEqual(res["chat"], {"session_id": None, "title": "main chat"})
@@ -1352,6 +1366,26 @@ class ApprovalTest(unittest.TestCase):
         b, gw, clock, events = make()
         with self.assertRaises(bridge.BadRequest):
             b.m_approval_decide({"id": "a1", "decision": ""})
+
+
+class StdinTest(unittest.TestCase):
+    def test_a_library_can_look_at_stdin_while_the_bridge_waits_for_requests(self):
+        # numpy does this while it loads, and on Windows it used to wait forever.
+        code = ("import os, sys, threading\n"
+                "from muse_cli import bridge\n"
+                "fd = bridge.isolate_stdin()\n"
+                "threading.Thread(target=os.read, args=(fd, 1), daemon=True).start()\n"
+                "threading.Event().wait(0.3)\n"
+                "os.fstat(0)\n"
+                "print(os.read(0, 1), flush=True)\n"
+                "os._exit(0)\n")
+        with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as proc:
+            try:
+                out = proc.stdout.readline()
+            finally:
+                proc.kill()
+        self.assertEqual(out.strip(), "b''")
 
 
 if __name__ == "__main__":
