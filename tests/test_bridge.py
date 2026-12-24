@@ -281,7 +281,7 @@ class FramingTest(unittest.TestCase):
         b, gw, *_ = make()
         gw.events = [ev(1)]
         self.run_lines(b, ['{"id": 1, "method": "open", "params": {"session_id": null}}',
-                           '{"id": 2, "method": "send", "params": {"text": "hi",',
+                           '{"id": 2, "method": "send", "params": {"text": "hi", '
                            '"in_reply_to": "assistant-msg-1"}}'])
         self.assertEqual(gw.opened[0][1]["in_reply_to"], "assistant-msg-1")
 
@@ -304,7 +304,7 @@ class ErrorKindTest(unittest.TestCase):
     def call(self, b, method, params=None):
         try:
             return {"result": b.dispatch(method, params or {})}
-        except (bridge.BadRequest, AuthError, GatewayError, TimeoutError) as e:
+        except (bridge.BadRequest, AuthError, GatewayError, OSError) as e:
             return {"error": b.error_of(e)}
 
     def test_auth_emits_auth_needed(self):
@@ -1215,9 +1215,9 @@ class ApprovalTest(unittest.TestCase):
         events.clear()
         b.m_approval_decide({"id": "a1", "decision": "allow_once", "revision": 3})
         decide = next(c for c in gw.calls if c[0] == "egress.approval.decide")
-        self.assertEqual(decide[0][1], {"approval_id": "a1", "decision": "allow_once",
-                                        "notification_channel": "ui",
-                                        "expected_message_revision": 3})
+        self.assertEqual(decide[1], {"approval_id": "a1", "decision": "allow_once",
+                                     "notification_channel": "ui",
+                                     "expected_message_revision": 3})
         # The controller removes the row; the next poll is the server truth.
         self.assertEqual([e for e in events if e[0] == "approvals"], [])
 

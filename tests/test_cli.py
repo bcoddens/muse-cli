@@ -91,7 +91,7 @@ class AuthExportTest(unittest.TestCase):
                     patch.object(cli.browsers, "read_cookies",
                                  side_effect=browsers.BrowserCookieError("none")), \
                     patch.object(cli.shutil, "which", return_value="/bin/agent-browser"), \
-                    patch.object(cli, "_browser_cookies", return_value=(jar, None)), \\
+                    patch.object(cli, "_browser_cookies", return_value=(jar, None)), \
                     self.assertRaises(SystemExit) as ctx:
                 cli.cmd_auth_export(None)
             self.assertEqual(ctx.exception.code, 1)

@@ -84,6 +84,8 @@ def connect(cfg):
         except GatewayError as e:
             if e.status in RETRYABLE_UPGRADE_STATUS:
                 raise
+        except Exception:  # noqa: BLE001 - curl_cffi and noise errors too; fresh tokens may fix any of them
+            pass
         _drop_tokens()
     vm_id = cfg.get("vm_id") or fetch_session_info(cookies)["vm_id"]
     access_token = fetch_access_token(cookies)
@@ -646,7 +648,7 @@ def is_reply(ev, baseline, commentary=False):
         return False
     # A reply still being written has no status yet (and display_text_ready
     # is already true), so its text is cut short; wait for "completed".
-    return p.get("status")
+    return bool(p.get("status"))
 
 
 # How often a waiting send re-reads history. A history read is one small
