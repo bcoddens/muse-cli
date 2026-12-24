@@ -6,13 +6,13 @@ No browser needed after the initial cookie export.
 """
 import json
 import os
+import queue as queue_mod
 import re
 import struct
 import threading
 import time
 import urllib.parse
 import uuid
-import queue as queue_mod
 
 from curl_cffi import CurlECode, CurlOpt, requests as rq
 from curl_cffi.requests import WebSocket
@@ -65,7 +65,7 @@ def media_path(ref):
             raise ValueError("resource has no path or variants.original")
     ref = str(ref)
     if ref.startswith("sandbox://"):
-        rel = ref[len("sandbox://"):]
+        rel = ref.removeprefix("sandbox://")
     elif ref.startswith(("https://", "http://")):
         rel = urllib.parse.urlsplit(ref).path
     else:
@@ -251,10 +251,7 @@ def _open_websocket(url, on_retry=None):
                 if delay is not None and time.monotonic() + delay < deadline:
                     if not woke and on_retry is not None:
                         woke = True
-                        try:
-                            on_retry(status)
-                        except Exception:
-                            pass
+                        on_retry(status)
                     if time.monotonic() + delay < deadline:
                         time.sleep(delay)
                     if time.monotonic() < deadline:
@@ -560,7 +557,4 @@ class Gateway:
         return out
 
     def close(self):
-        try:
-            self.ws.close()
-        except Exception:  # noqa: BLE001
-            pass
+        self.ws.close()

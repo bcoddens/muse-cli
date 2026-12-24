@@ -39,7 +39,7 @@ def find_bun():
 
 def bun_version(bun):
     try:
-        r = subprocess.run([bun, "--version"], capture_output=True, text=True, timeout=15)
+        r = subprocess.run([bun, "--version"], capture_output=True, text=True, timeout=15, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     m = re.match(r"\s*(\d+)\.(\d+)\.(\d+)", r.stdout or "")
@@ -83,7 +83,7 @@ def bun_install(bun, directory):
     print("Setting up the muse-cli app (one time)...", file=sys.stderr, flush=True)
     try:
         r = subprocess.run([bun, "install", "--frozen-lockfile"], cwd=str(directory),
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, check=False)
     except OSError as e:
         raise SetupError(f"could not run bun install: {e}")
     if r.returncode != 0:
@@ -186,7 +186,7 @@ def offer_bun_install():
     else:
         argv = ["bash", "-c", "curl -fsSL https://bun.sh/install | bash"]
     try:
-        if subprocess.run(argv).returncode != 0:
+        if subprocess.run(argv, check=False).returncode != 0:
             return None
     except OSError:
         return None
@@ -248,4 +248,3 @@ def launch(args, demo=False, bun=None, ask=True):
 def fallback(args):
     from .chat import cmd_chat
     cmd_chat(args)
-    return None

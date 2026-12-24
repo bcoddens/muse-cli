@@ -139,7 +139,7 @@ def echo_canceller():
 
         return EchoCanceller(AudioProcessor(sample_rate=RATE, num_channels=1, echo_cancellation=True,
                                             noise_suppression=True, high_pass_filter=True), numpy)
-    except Exception:
+    except (ImportError, OSError):
         log.warning("Echo cancellation is unavailable for this call; use headphones.")
         return None
 
@@ -155,7 +155,7 @@ class _Stream:
             stream = open_stream(samplerate=RATE, channels=1, dtype="int16", blocksize=BLOCK_SAMPLES,
                                  callback=self._callback, finished_callback=self._finished)
             stream.start()
-        except Exception as e:
+        except (OSError, RuntimeError) as e:
             if stream is not None:
                 with suppress(Exception):
                     stream.close()

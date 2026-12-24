@@ -12,6 +12,7 @@ static chunks are public).
 """
 import argparse
 import base64
+import binascii
 import concurrent.futures
 import json
 import os
@@ -21,6 +22,7 @@ import threading
 
 from curl_cffi import requests as rq
 from google.protobuf import descriptor_pb2
+from google.protobuf.message import DecodeError
 
 from muse_cli.gateway import _hatch_headers, load_cookies
 
@@ -61,10 +63,7 @@ def crawl(cookies_file):
                 todo = {n for t in chunks.values() for n in CHUNK_RE.findall(t)} - seen
     finally:
         for sess in sessions:
-            try:
-                sess.close()
-            except Exception:
-                pass
+            sess.close()
     return chunks
 
 
@@ -109,6 +108,13 @@ def parse_route(obj):
 
 
 def extract(chunks):
+    def decode_descriptor(blob):
+        try:
+            raw = base64.b64decode(blob + "=" * (-len(blob) % 4))
+            return raw, descriptor_pb2.FileDescriptorProto.FromString(raw)
+        except (binascii.Error, DecodeError):
+            return None
+
     routes = []
     for text in chunks.values():
         if '{method:"chat.history",httpMethod:' in text:
@@ -118,11 +124,10 @@ def extract(chunks):
     descs = {}
     for text in chunks.values():
         for blob in re.findall(r'"(Ch[A-Za-z0-9+/=]{40,})"', text):
-            try:
-                raw = base64.b64decode(blob + "=" * (-len(blob) % 4))
-                fd = descriptor_pb2.FileDescriptorProto.FromString(raw)
-            except Exception:  # noqa: BLE001 - most matches are not descriptors
+            decoded = decode_descriptor(blob)
+            if decoded is None:
                 continue
+            raw, fd = decoded
             if fd.name in DESCRIPTORS:
                 descs[DESCRIPTORS[fd.name]] = raw
     return routes, descs

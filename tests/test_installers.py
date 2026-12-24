@@ -25,7 +25,11 @@ class InstallerTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("bash") and os.name != "nt", "needs bash")
     def test_bun_version_check(self):
-        body = re.search(r"^bun_ok\(\) \{\n.*?^\}\n", INSTALL_SH.read_text(), re.S | re.M)
+        body = re.search(
+            r"^bun_ok\(\) \{\n.*?^\}\n",
+            INSTALL_SH.read_text(),
+            re.DOTALL | re.MULTILINE,
+        )
         self.assertIsNotNone(body)
         cases = {
             MIN_BUN: True, "1.3.15": True, "1.4.0": True, "2.0.0": True,
@@ -38,7 +42,7 @@ class InstallerTest(unittest.TestCase):
                 fake.write_text(f"#!/bin/sh\necho {version}\n")
                 fake.chmod(0o755)
                 script = f'MIN_BUN="{MIN_BUN}"\n{body.group(0)}bun_ok "{fake}"\n'
-                r = subprocess.run(["bash", "-c", script], capture_output=True)
+                r = subprocess.run(["bash", "-c", script], capture_output=True, check=False)
                 self.assertEqual(r.returncode == 0, ok, version)
 
     @unittest.skipUnless(shutil.which("bash") and os.name != "nt", "needs bash")
@@ -63,7 +67,8 @@ class InstallerTest(unittest.TestCase):
             env = {"PATH": f"{stubs}:/usr/bin:/bin", "HOME": str(tmp),
                    "MUSE_CLI_RAW": "https://example.test/raw"}
             piped = subprocess.run(["bash", "-c", f'cat "{INSTALL_SH}" | bash'],
-                                   cwd=work, env=env, capture_output=True, text=True)
+                                   cwd=work, env=env, capture_output=True, text=True,
+                                   check=False)
             self.assertEqual(piped.returncode, 0, piped.stderr)
             out = log.read_text()
             self.assertIn("curl -fsSL https://example.test/raw/install.ps1 -o ", out)
@@ -72,7 +77,7 @@ class InstallerTest(unittest.TestCase):
 
             log.unlink()
             local = subprocess.run(["bash", str(INSTALL_SH)], cwd=work, env=env,
-                                   capture_output=True, text=True)
+                                   capture_output=True, text=True, check=False)
             self.assertEqual(local.returncode, 0, local.stderr)
             out = log.read_text()
             self.assertNotIn("curl", out)
@@ -104,7 +109,7 @@ class InstallerTest(unittest.TestCase):
                 try:
                     # stdin is the pipe, as with curl | bash; stdout is a terminal.
                     subprocess.run(["bash", "-c", f'cat "{INSTALL_SH}" | bash'], env=env,
-                                   stdout=slave, stderr=slave, timeout=30)
+                                   stdout=slave, stderr=slave, timeout=30, check=False)
                 finally:
                     os.close(slave)
                     os.close(master)

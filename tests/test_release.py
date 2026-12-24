@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 SPEC = importlib.util.spec_from_file_location(
     "bump_version", Path(__file__).resolve().parents[1] / "scripts/bump_version.py"
 )
@@ -118,11 +117,11 @@ class ReleaseTriggerTest(unittest.TestCase):
 
     def trigger(self, event):
         block = self.WORKFLOW.read_text().split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        parts = re.split(r"^  (\w+):", block, flags=re.M)
+        parts = re.split(r"^  (\w+):", block, flags=re.MULTILINE)
         return dict(zip(parts[1::2], parts[2::2]))[event]
 
     def test_docs_and_site_pushes_do_not_release(self):
-        ignored = re.findall(r"^      - (\S+)$", self.trigger("push"), flags=re.M)
+        ignored = re.findall(r"^      - (\S+)$", self.trigger("push"), flags=re.MULTILINE)
         for path in ("README.md", "README.zh.md", "assets/**", "site/**",
                      "firebase.json", ".firebaserc"):
             self.assertIn(path, ignored)

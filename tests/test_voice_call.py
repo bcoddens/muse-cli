@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from unittest import mock
 from uuid import UUID
 
-from muse_cli import audio, media, voice_call as vc
+from muse_cli import audio, media
+from muse_cli import voice_call as vc
 from muse_cli.gateway import AuthError, GatewayError
 
 
@@ -205,10 +206,12 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual(audio.require_recorder(), ["arecord", "-q"])
 
     def test_a_missing_recorder_is_actionable(self):
-        with mock.patch("muse_cli.audio.recorder_command", return_value=None), \
-                mock.patch("muse_cli.audio.sys.platform", "linux"):
-            with self.assertRaises(audio.AudioError) as e:
-                audio.require_recorder()
+        with (
+            mock.patch("muse_cli.audio.recorder_command", return_value=None),
+            mock.patch("muse_cli.audio.sys.platform", "linux"),
+            self.assertRaises(audio.AudioError) as e,
+        ):
+            audio.require_recorder()
         self.assertIn("Install arecord", str(e.exception))
 
     def test_windows_gets_a_clear_error_instead_of_a_recorder(self):
@@ -443,9 +446,11 @@ class JoinCallTest(unittest.TestCase):
         gw = FakeGateway()
         send = gw.call_json
         gw.call_json = lambda method, **kw: {"ok": False} if method == "voice.end_call" else send(method, **kw)
-        with self.assertLogs(vc.__name__, level="WARNING") as logs:
-            with self.assertRaisesRegex(media.MediaError, "bad remote answer"):
-                self.connect_cosmos(self.gateway_for(gw), accept_error=media.MediaError("bad remote answer"))
+        with (
+            self.assertLogs(vc.__name__, level="WARNING") as logs,
+            self.assertRaisesRegex(media.MediaError, "bad remote answer"),
+        ):
+            self.connect_cosmos(self.gateway_for(gw), accept_error=media.MediaError("bad remote answer"))
         self.assertIn("Cosmos did not confirm the hang-up", logs.output[-1])
         self.assertTrue(gw.closed)
 
@@ -621,10 +626,12 @@ class SdpTest(unittest.TestCase):
         endpoint = {"host": "cosmos.example"}
         server = {"server_ufrag": "v1", "server_ice_pwd": "test-password", "fingerprint": "AA:BB"}
         stop = threading.Event()
-        with (mock.patch.object(vc, "_background", return_value=Future()),
-              mock.patch.object(vc, "wait", side_effect=lambda *args, **kwargs: stop.set()) as wait):
-            with self.assertRaises(media.CallCancelled):
-                vc.remote_sdp(endpoint, {}, server, stop=stop)
+        with (
+            mock.patch.object(vc, "_background", return_value=Future()),
+            mock.patch.object(vc, "wait", side_effect=lambda *args, **kwargs: stop.set()) as wait,
+            self.assertRaises(media.CallCancelled),
+        ):
+            vc.remote_sdp(endpoint, {}, server, stop=stop)
         wait.assert_called_once()
 
 

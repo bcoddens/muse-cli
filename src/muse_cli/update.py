@@ -10,6 +10,7 @@ import shutil
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 
 from . import __version__
@@ -109,7 +110,14 @@ def start_update_check():
             found = _fetch_latest()
             holder["latest"] = found
             _save_state({"checked_at": time.time(), "latest": found})
-        except Exception:
+        except (
+            urllib.error.URLError,
+            OSError,
+            TimeoutError,
+            json.JSONDecodeError,
+            KeyError,
+            TypeError,
+        ):
             # Offline or PyPI blip: try again in an hour, keep any known version.
             holder["latest"] = latest or None
             _save_state({

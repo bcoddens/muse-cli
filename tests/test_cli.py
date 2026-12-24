@@ -91,9 +91,9 @@ class AuthExportTest(unittest.TestCase):
                     patch.object(cli.browsers, "read_cookies",
                                  side_effect=browsers.BrowserCookieError("none")), \
                     patch.object(cli.shutil, "which", return_value="/bin/agent-browser"), \
-                    patch.object(cli, "_browser_cookies", return_value=(jar, None)):
-                with self.assertRaises(SystemExit) as ctx:
-                    cli.cmd_auth_export(None)
+                    patch.object(cli, "_browser_cookies", return_value=(jar, None)), \\
+                    self.assertRaises(SystemExit) as ctx:
+                cli.cmd_auth_export(None)
             self.assertEqual(ctx.exception.code, 1)
             self.assertEqual(read(cookies), "hatch_sess=keep")
             self.assertFalse(os.path.exists(cookies + ".bak"))
@@ -139,7 +139,7 @@ class AuthExportTest(unittest.TestCase):
 
     def test_named_browser_failure_does_not_fall_back(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cookies, args = self.export(tmp, "brave", [browsers.BrowserCookieError("no brave profile found")])
+            _cookies, args = self.export(tmp, "brave", [browsers.BrowserCookieError("no brave profile found")])
             with patch("sys.stderr", new_callable=io.StringIO) as err, \
                     self.assertRaises(SystemExit):
                 cli.cmd_auth_export(args)
@@ -184,9 +184,8 @@ class AuthExportTest(unittest.TestCase):
             self.assertFalse(os.path.exists(cookies))
 
     def test_missing_cookie_error_does_not_require_remote_debugging(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(cli.AuthError) as cm:
-                cli.connect({"cookies_file": os.path.join(tmp, "missing")})
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(cli.AuthError) as cm:
+            cli.connect({"cookies_file": os.path.join(tmp, "missing")})
         self.assertIn("muse-cli auth export", str(cm.exception))
         self.assertNotIn("remote debugging", str(cm.exception))
 
@@ -439,9 +438,9 @@ class InterruptTest(unittest.TestCase):
         with patch.object(cli, "cmd_threads", interrupted), \
                 patch.object(sys, "argv", ["muse-cli", "threads"]), \
                 patch.dict(os.environ, {"MUSE_NO_UPDATE_CHECK": "1"}), \
-                patch.object(sys, "stderr", io.StringIO()) as err:
-            with self.assertRaises(SystemExit) as cm:
-                cli.main()
+                patch.object(sys, "stderr", io.StringIO()) as err, \
+                self.assertRaises(SystemExit) as cm:
+            cli.main()
         self.assertEqual(cm.exception.code, 130)
         self.assertNotIn("Traceback", err.getvalue())
 
@@ -530,7 +529,7 @@ class NewCommandsTest(unittest.TestCase):
             fh.write(body)
             return headers
         gw.request_to.side_effect = request_to
-        args = dict(output=tmp + os.sep, force=False, timeout=None)
+        args = {"output": tmp + os.sep, "force": False, "timeout": None}
         args.update(kw)
         with patch.object(sys, "stderr", io.StringIO()):
             return self.run_cmd(cli.cmd_export_data, gw, **args)

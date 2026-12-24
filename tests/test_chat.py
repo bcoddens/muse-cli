@@ -188,22 +188,20 @@ class ChatSubcommandsTest(unittest.TestCase):
     def test_run_cli_raw_bad_method_system_exit(self):
         from muse_cli.cli import build_parser
         self.c.parser = build_parser()
-        with patch("sys.stderr"):
-            with patch("builtins.print") as mock_print:
-                handled = self.c.run_cli("/raw definitely_not_a_valid_method_12345")
-                self.assertTrue(handled)
-                mock_print.assert_called_with()
+        with patch("sys.stderr"), patch("builtins.print") as mock_print:
+            handled = self.c.run_cli("/raw definitely_not_a_valid_method_12345")
+            self.assertTrue(handled)
+            mock_print.assert_called_with()
 
     @patch("muse_cli.cli._history_events", return_value=[])
     @patch("muse_cli.cli.connect")
     def test_run_cli_download_no_match_system_exit(self, mock_connect, mock_history):
         from muse_cli.cli import build_parser
         self.c.parser = build_parser()
-        with patch("sys.stderr"):
-            with patch("builtins.print") as mock_print:
-                handled = self.c.run_cli("/download nope")
-                self.assertTrue(handled)
-                mock_print.assert_called_with()
+        with patch("sys.stderr"), patch("builtins.print") as mock_print:
+            handled = self.c.run_cli("/download nope")
+            self.assertTrue(handled)
+            mock_print.assert_called_with()
 
     def test_handle_rejects_unknown_command(self):
         from muse_cli.cli import build_parser
@@ -321,25 +319,29 @@ class ChatReplSubcommandRecoveryTest(unittest.TestCase):
 
     @patch("muse_cli.chat.start")
     def test_slash_command_system_exit_stays_in_chat(self, mock_start):
-        with patch("muse_cli.cli._history_events", return_value=[]):
-            with patch("muse_cli.cli.connect"):
-                with patch("sys.stderr"):
-                    with patch("builtins.print"):
-                        c = self._make_chat()
-                        mock_start.return_value = c
-                        with patch("muse_cli.chat.input", side_effect=["/download nope", "/exit"]) as mock_input:
-                            chat.cmd_chat(None)
-                            self.assertEqual(mock_input.call_count, 2)
+        with (
+            patch("muse_cli.cli._history_events", return_value=[]),
+            patch("muse_cli.cli.connect"),
+            patch("sys.stderr"),
+            patch("builtins.print"),
+        ):
+            c = self._make_chat()
+            mock_start.return_value = c
+            with patch("muse_cli.chat.input", side_effect=["/download nope", "/exit"]) as mock_input:
+                chat.cmd_chat(None)
+                self.assertEqual(mock_input.call_count, 2)
 
     @patch("muse_cli.chat.start")
     def test_slash_command_keyboard_interrupt_stays_in_chat(self, mock_start):
-        with patch("muse_cli.cli.cmd_status", side_effect=KeyboardInterrupt):
-            with patch("builtins.print"):
-                c = self._make_chat()
-                mock_start.return_value = c
-                with patch("muse_cli.chat.input", side_effect=["/status", "/exit"]) as mock_input:
-                    chat.cmd_chat(None)
-                    self.assertEqual(mock_input.call_count, 2)
+        with (
+            patch("muse_cli.cli.cmd_status", side_effect=KeyboardInterrupt),
+            patch("builtins.print"),
+        ):
+            c = self._make_chat()
+            mock_start.return_value = c
+            with patch("muse_cli.chat.input", side_effect=["/status", "/exit"]) as mock_input:
+                chat.cmd_chat(None)
+                self.assertEqual(mock_input.call_count, 2)
 
 
 def _event(seq, text, kind="message", **payload):

@@ -14,8 +14,16 @@ from urllib.parse import parse_qs, urlsplit
 from curl_cffi.requests.websockets import WebSocketTimeout
 
 from muse_cli import gateway
-from muse_cli.gateway import (ROUTES, SERVICE_IDS, AuthError, Gateway, GatewayError,
-                              NoiseTransportFrame, ServiceFrame, ServiceResponse)
+from muse_cli.gateway import (
+    ROUTES,
+    SERVICE_IDS,
+    AuthError,
+    Gateway,
+    GatewayError,
+    NoiseTransportFrame,
+    ServiceFrame,
+    ServiceResponse,
+)
 
 
 def make_gateway(frames):

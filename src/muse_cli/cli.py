@@ -20,8 +20,16 @@ import time
 import urllib.parse
 
 from . import __version__, browsers
-from .gateway import (Gateway, AuthError, GatewayError, RETRYABLE_UPGRADE_STATUS,
-                      fetch_access_token, fetch_hatch_token, fetch_session_info, load_cookies)
+from .gateway import (
+    RETRYABLE_UPGRADE_STATUS,
+    AuthError,
+    Gateway,
+    GatewayError,
+    fetch_access_token,
+    fetch_hatch_token,
+    fetch_session_info,
+    load_cookies,
+)
 from .update import cmd_update, finish_update_check, start_update_check
 
 CONFIG_DIR = os.path.expanduser("~/.config/muse-cli")
@@ -76,8 +84,6 @@ def connect(cfg):
         except GatewayError as e:
             if e.status in RETRYABLE_UPGRADE_STATUS:
                 raise
-        except Exception:
-            pass
         _drop_tokens()
     vm_id = cfg.get("vm_id") or fetch_session_info(cookies)["vm_id"]
     access_token = fetch_access_token(cookies)
@@ -191,7 +197,7 @@ def _browser_run(argv, require_json=True):
     exe = shutil.which(argv[0])
     if exe:
         argv = [exe, *argv[1:]]
-    r = subprocess.run(argv, capture_output=True, text=True)
+    r = subprocess.run(argv, capture_output=True, text=True, check=False)
     return _interpret_browser(r.returncode, r.stdout, r.stderr, require_json)
 
 
@@ -205,7 +211,7 @@ def _export_error_kind(err):
     if err == "no muse.ai tab open in Chrome":
         return "tab"
     # A page title from agent-browser means Chrome already answered.
-    if "https://muse.ai" in e or e.startswith("✓") or e.startswith("connected to chrome"):
+    if "https://muse.ai" in e or e.startswith(("✓", "connected to chrome")):
         return "connected"
     return "other"
 
@@ -640,9 +646,7 @@ def is_reply(ev, baseline, commentary=False):
         return False
     # A reply still being written has no status yet (and display_text_ready
     # is already true), so its text is cut short; wait for "completed".
-    if not p.get("status"):
-        return False
-    return True
+    return p.get("status")
 
 
 # How often a waiting send re-reads history. A history read is one small
@@ -1088,7 +1092,7 @@ def cmd_peers(args):
         gw.close()
 
 
-_FILENAME_RE = re.compile(r"filename\*?\s*=\s*(?:UTF-8'[^']*')?\"?([^\";]+)", re.I)
+_FILENAME_RE = re.compile(r"filename\*?\s*=\s*(?:UTF-8'[^']*')?\"?([^\";]+)", re.IGNORECASE)
 
 
 def _export_name(headers):
@@ -1405,7 +1409,7 @@ def cmd_connector_reconnect(args):
         gw.close()
 
 
-_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
 
 def _resolve_space_id(gw, space):
@@ -1413,9 +1417,9 @@ def _resolve_space_id(gw, space):
         return space
     d = gw.call_json("spaces.list")
     for s in d.get("spaces", []):
-        if isinstance(s, dict) and space in (s.get("slug"), s.get("space_id")):
-            if s.get("space_id"):
-                return s["space_id"]
+        if (isinstance(s, dict) and space in (s.get("slug"), s.get("space_id"))
+                and s.get("space_id")):
+            return s["space_id"]
     raise GatewayError(404, f"space not found: {space}")
 
 

@@ -13,6 +13,7 @@ import re
 import struct
 import time
 import zlib
+from typing import ClassVar
 
 from .bridge import Backend, BadRequest, _str
 from .gateway import GatewayError
@@ -40,24 +41,24 @@ POSTER = _png()
 
 MAIN_CHAT = [
     ("user", "Good morning! What's on my plate today?"),
-    ("assistant", "## Good morning\n\nHere's your Saturday at a glance:\n\n"
+    ("assistant", ("## Good morning\n\nHere's your Saturday at a glance:\n\n"
      "- **9:30** Farmers market run (the stone-fruit stall closes early)\n"
      "- **12:00** Lunch with Sam at *Pequeno*\n"
      "- **15:00** Q4 launch review, the deck is in your drafts\n"
      "- **Evening** free, unless the sourdough starter needs feeding\n\n"
-     "It's 21°C and sunny, so the market is a great call."),
+     "It's 21°C and sunny, so the market is a great call.")),
     ("user", "Can you find me a good ramen place near the office for Thursday?"),
-    ("assistant", "### Three ramen picks near the office\n\n"
+    ("assistant", ("### Three ramen picks near the office\n\n"
      "1. **Menya Kaze**: rich tonkotsu, a 6 minute walk. It books out by noon, so I'd reserve.\n"
      "2. **Shio & Co.**: lighter shio broth and a great vegetarian bowl.\n"
      "3. **Noodle Theory**: counter seats only, the fastest lunch of the three.\n\n"
-     "Want me to book Menya Kaze for 12:30 on Thursday?"),
+     "Want me to book Menya Kaze for 12:30 on Thursday?")),
     ("user", "Yes please, table for two."),
-    ("assistant", "Done. **Menya Kaze**, Thursday 12:30, table for two.\n\n"
+    ("assistant", ("Done. **Menya Kaze**, Thursday 12:30, table for two.\n\n"
      "I added it to your calendar with a reminder 20 minutes before. "
-     "Confirmation code: `MK-4821`."),
+     "Confirmation code: `MK-4821`.")),
     ("user", "Write me a tiny script that renames my vacation photos by date"),
-    ("assistant", "Here you go. It renames every `.jpg` in the folder to the time it was taken:\n\n"
+    ("assistant", ("Here you go. It renames every `.jpg` in the folder to the time it was taken:\n\n"
      "```python\nfrom datetime import datetime\nfrom pathlib import Path\n\n"
      "folder = Path(\"~/Pictures/Lisbon\").expanduser()\n"
      "for photo in sorted(folder.glob(\"*.jpg\")):\n"
@@ -65,84 +66,84 @@ MAIN_CHAT = [
      "    photo.rename(photo.with_name(taken.strftime(\"%Y-%m-%d_%H%M%S\") + photo.suffix))\n"
      "```\n\n"
      "Try it on a copy of the folder first. It uses each file's modified time; "
-     "say the word if you'd rather read the EXIF date."),
+     "say the word if you'd rather read the EXIF date.")),
     ("user", "Make me a poster for the neighborhood book swap"),
-    ("assistant", "Here's a first draft of the poster:\n\n"
+    ("assistant", ("Here's a first draft of the poster:\n\n"
      "- **Saturday, 10am to 1pm**\n"
      "- Corner of Elm & 3rd, by the little free library\n"
      "- Bring a book, take a book\n\n"
      "I can also post it to [the community board](https://example.com/book-swap) "
-     "once you're happy with it."),
+     "once you're happy with it.")),
     # Media and cards arrive as their own delta.presentation event after the text.
     ("widget", "image", "Book swap poster", {"images": [{
         "path": "sandbox://workspace/posters/book-swap.png", "mime": "image/png",
         "byte_len": len(POSTER), "label": "Book swap poster", "missing": False}]}),
-    ("push", "Heads up: the stone-fruit stall just posted that they close at 11 today, "
-     "an hour earlier than usual."),
+    ("push", ("Heads up: the stone-fruit stall just posted that they close at 11 today, "
+     "an hour earlier than usual.")),
 ]
 
 SIDE_CHATS = [
     {"id": "demo-lisbon", "title": "Trip to Lisbon", "pinned": True, "unread": 0, "ago": 2 * HOUR,
      "messages": [
          ("user", "Plan three relaxed days in Lisbon for early October"),
-         ("assistant", "## Lisbon, three slow days\n\n"
+         ("assistant", ("## Lisbon, three slow days\n\n"
           "**Day 1: Alfama.** Wander up to the Miradouro de Santa Luzia, lunch on grilled "
           "sardines, sunset at the castle.\n\n"
           "**Day 2: Belém.** Pastéis de nata at the source, the monastery, then the riverside "
           "bike path.\n\n"
           "**Day 3: Sintra.** Early train, Pena Palace before the crowds, back for dinner in "
           "Príncipe Real.\n\n"
-          "October is ideal: warm days, cool evenings, far fewer queues."),
+          "October is ideal: warm days, cool evenings, far fewer queues.")),
          ("user", "Where should we stay?"),
          ("widget", "browser_task", "Compare Chiado guesthouses", {
              "title": "Browser", "status": "Completed", "display_state": "completed",
              "current_site": {"domain": "www.booking.com"}, "step_count": 9}),
-         ("assistant", "Stay in **Chiado**: central, flat by Lisbon standards, and a short "
+         ("assistant", ("Stay in **Chiado**: central, flat by Lisbon standards, and a short "
           "walk to both Alfama and the river. I shortlisted three guesthouses in your "
-          "price range; want the links?"),
+          "price range; want the links?")),
      ]},
     {"id": "demo-sourdough", "title": "Sourdough lab", "pinned": False, "unread": 2, "ago": 25 * MINUTE,
      "messages": [
          ("user", "My loaf came out dense again"),
-         ("assistant", "Dense crumb usually means under-proofing. Three things to try:\n\n"
+         ("assistant", ("Dense crumb usually means under-proofing. Three things to try:\n\n"
           "- Let the bulk ferment run until the dough grows about **50%**\n"
           "- Keep it somewhere warm, 24 to 26°C\n"
-          "- Do the poke test: the dent should spring back *slowly*"),
+          "- Do the poke test: the dent should spring back *slowly*")),
          ("push", "Your starter peaked about an hour ago. Now is a good time to mix tomorrow's dough."),
      ]},
     {"id": "demo-q4", "title": "Q4 launch plan", "pinned": False, "unread": 0, "ago": DAY + 3 * HOUR,
      "messages": [
          ("user", "Summarize where the Q4 launch stands"),
-         ("assistant", "### Q4 launch, status\n\n"
+         ("assistant", ("### Q4 launch, status\n\n"
           "| Track | Status |\n|---|---|\n| Landing page | done |\n"
           "| Pricing | in review |\n| Launch email | drafting |\n\n"
-          "The only open risk is pricing sign-off, due **Wednesday**."),
+          "The only open risk is pricing sign-off, due **Wednesday**.")),
      ]},
     {"id": "demo-run", "title": "Half marathon training", "pinned": False, "unread": 0, "ago": 3 * DAY,
      "messages": [
          ("user", "How far should I run this week?"),
-         ("assistant", "Week 6 of 12: **32 km** total. Two easy 6 km runs, one 5 km tempo, "
-          "and a 15 km long run on Sunday."),
+         ("assistant", ("Week 6 of 12: **32 km** total. Two easy 6 km runs, one 5 km tempo, "
+          "and a 15 km long run on Sunday.")),
      ]},
     {"id": "demo-books", "title": "Reading list", "pinned": False, "unread": 0, "ago": 6 * DAY,
      "messages": [
          ("user", "Something like Project Hail Mary, but shorter?"),
-         ("assistant", "Try *The Martian* (same author, same humor) or *All Systems Red*, "
-          "a 150-page novella about a security robot who just wants to watch TV."),
+         ("assistant", ("Try *The Martian* (same author, same humor) or *All Systems Red*, "
+          "a 150-page novella about a security robot who just wants to watch TV.")),
          ("widget", "external_link", "[All Systems Red at your library](https://example.com/all-systems-red)",
           {"url": "https://example.com/all-systems-red"}),
      ]},
 ]
 
 REPLIES = [
-    (r"lisbon|trip|travel|flight|vacation|holiday", "## A quick getaway plan\n\n"
+    (r"lisbon|trip|travel|flight|vacation|holiday", ("## A quick getaway plan\n\n"
      "Here's what I'd suggest:\n\n"
      "1. **Book the Friday 7:05 flight**, it's the cheapest this month\n"
      "2. **Stay two nights in the old town** so everything is walkable\n"
      "3. **Keep Sunday morning free** for the market and a long brunch\n\n"
      "I found a guesthouse with a rooftop terrace and great reviews. "
-     "Want me to hold a room? It's free to cancel until Wednesday."),
-    (r"code|script|python|function|bug|program", "Sure, here's a small, readable version:\n\n"
+     "Want me to hold a room? It's free to cancel until Wednesday.")),
+    (r"code|script|python|function|bug|program", ("Sure, here's a small, readable version:\n\n"
      "```python\nimport json\nfrom pathlib import Path\n\n\n"
      "def load_settings(path=\"settings.json\"):\n"
      "    file = Path(path)\n"
@@ -150,24 +151,24 @@ REPLIES = [
      "        return {}\n"
      "    return json.loads(file.read_text())\n```\n\n"
      "It returns an empty dict when the file is missing, so callers never have to "
-     "check first. Want a test for it too?"),
-    (r"recipe|cook|dinner|lunch|bread|sourdough|eat", "### Tonight: lemony one-pan orzo\n\n"
+     "check first. Want a test for it too?")),
+    (r"recipe|cook|dinner|lunch|bread|sourdough|eat", ("### Tonight: lemony one-pan orzo\n\n"
      "- 1 cup **orzo**, toasted in olive oil\n"
      "- 2 cups stock, a handful of spinach, one lemon\n"
      "- Parmesan and black pepper to finish\n\n"
      "Twenty minutes, one pan, and it uses the spinach that's about to turn. "
-     "I added the missing lemon to your shopping list."),
-    (r"plan|schedule|week|today|tomorrow|calendar|busy", "## Your week, at a glance\n\n"
+     "I added the missing lemon to your shopping list.")),
+    (r"plan|schedule|week|today|tomorrow|calendar|busy", ("## Your week, at a glance\n\n"
      "- **Monday:** deep-work morning, no meetings before 11\n"
      "- **Tuesday:** dentist at 9:00, then the pricing review\n"
      "- **Wednesday:** pricing sign-off is due\n"
      "- **Thursday:** ramen at Menya Kaze, 12:30\n"
      "- **Friday:** weekly review, then you're free\n\n"
-     "Tuesday is the busiest day, so I kept Monday light on purpose."),
-    (r"\b(hi|hello|hey|morning|evening)\b", "Hey! Good to hear from you. "
+     "Tuesday is the busiest day, so I kept Monday light on purpose.")),
+    (r"\b(hi|hello|hey|morning|evening)\b", ("Hey! Good to hear from you. "
      "I'm all caught up on your inbox and calendar.\n\n"
      "Anything you'd like to tackle first? I can **plan your week**, "
-     "**draft an email**, or **find a place for dinner**."),
+     "**draft an email**, or **find a place for dinner**.")),
 ]
 
 DEFAULT_REPLY = ("Good question. Here's how I'd think about it:\n\n"
@@ -179,7 +180,7 @@ DEFAULT_REPLY = ("Good question. Here's how I'd think about it:\n\n"
 
 def pick_reply(text):
     for pattern, reply in REPLIES:
-        if re.search(pattern, text, re.I):
+        if re.search(pattern, text, re.IGNORECASE):
             return reply
     return DEFAULT_REPLY
 
@@ -441,7 +442,7 @@ class World:
                         return {"unit_id": u["unit_id"], "reaction": u["reaction"]}
         raise GatewayError(404, '{"error":"unit not found"}')
 
-    GOALS = [
+    GOALS: ClassVar[list[dict[str, str]]] = [
         {"goal_id": "demo-goal-1", "title": "Run a half marathon", "status": "active",
          "summary": "Week 6 of 12, ahead of plan", "emoji": "🏃", "momentum": "rising"},
         {"goal_id": "demo-goal-2", "title": "Read 24 books this year", "status": "active",
@@ -474,7 +475,7 @@ class World:
                             {"association_type": "cron", "details": {"title": "Weekly check-in"}}]}
         raise GatewayError(404, '{"error":"goal not found"}')
 
-    IDEAS = [
+    IDEAS: ClassVar[list[tuple[str, str, str, str]]] = [
         ("For you today", "demo-idea-1", "Plan a picnic for Sunday",
          "Pick a park, check the weather, and pack a list that fits in one bag."),
         ("For you today", "demo-idea-2", "Clear your inbox in 15 minutes",
@@ -592,7 +593,7 @@ class World:
     def api_email_mailbox_get(self, pp, b):
         return {"address": "muse@demo.example", "display_name": "Muse", "enabled": True}
 
-    EMAIL = [
+    EMAIL: ClassVar[list[tuple[str, str, str, str, str, int]]] = [
         ("demo-thread-1", "Your Lisbon guesthouse shortlist", "Casa Chiado", "stay@casachiado.example",
          "Thanks for your interest! We have a terrace room free on 3 to 5 October.", 3),
         ("demo-thread-2", "Book swap: 12 neighbors signed up", "Elm Street Community", "hello@elmstreet.example",

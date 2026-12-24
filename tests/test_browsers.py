@@ -184,10 +184,10 @@ class ReadCookiesTest(unittest.TestCase):
     def test_keychain_denial_is_not_repeated_for_each_profile(self):
         self.chrome("Default", [row(".muse.ai", "hatch_sess", "A")])
         self.chrome("Profile 1", [row(".muse.ai", "hatch_sess", "B")])
-        with patch.object(browsers, "_safe_storage_key",
-                          side_effect=browsers.BrowserCookieError("denied")) as key:
-            with self.assertRaisesRegex(browsers.BrowserCookieError, "denied"):
-                browsers.read_cookies(key_for=key, decrypt=fake_decrypt)
+        with (patch.object(browsers, "_safe_storage_key",
+                           side_effect=browsers.BrowserCookieError("denied")) as key,
+              self.assertRaisesRegex(browsers.BrowserCookieError, "denied")):
+            browsers.read_cookies(key_for=key, decrypt=fake_decrypt)
         key.assert_called_once()
 
     def test_copy_permission_error_is_a_browser_error(self):
@@ -228,10 +228,10 @@ class ReadCookiesTest(unittest.TestCase):
             copies.append(dst)
             return copy(src, dst)
 
-        with patch.object(browsers, "_file_stamp", side_effect=changing_stamp), \
-                patch.object(browsers.shutil, "copy", side_effect=record_copy):
-            with self.assertRaisesRegex(browsers.BrowserCookieError, "close the browser"):
-                self.read()
+        with (patch.object(browsers, "_file_stamp", side_effect=changing_stamp),
+              patch.object(browsers.shutil, "copy", side_effect=record_copy),
+              self.assertRaisesRegex(browsers.BrowserCookieError, "close the browser")):
+            self.read()
         self.assertEqual(len(copies), 3)
         self.assertTrue(all(not os.path.exists(os.path.dirname(p)) for p in copies))
         self.assertEqual(self.asked, [])
@@ -288,7 +288,7 @@ class ReadCookiesTest(unittest.TestCase):
     def test_other_browsers_use_their_own_keychain_entry(self):
         make_db(os.path.join(self.tmp.name, "BraveSoftware/Brave-Browser/Default/Cookies"),
                 [row(".muse.ai", "hatch_sess", "B")])
-        jar, source = self.read()
+        _, source = self.read()
         self.assertEqual(source, "brave (Default)")
         self.assertEqual(self.asked, ["Brave Safe Storage"])
 
@@ -302,9 +302,9 @@ class ReadCookiesTest(unittest.TestCase):
             self.read()
 
     def test_refuses_chromium_off_macos(self):
-        with patch.object(browsers, "supported", return_value=False):
-            with self.assertRaisesRegex(browsers.BrowserCookieError, "macOS-only"):
-                self.read("chrome")
+        with (patch.object(browsers, "supported", return_value=False),
+              self.assertRaisesRegex(browsers.BrowserCookieError, "macOS-only")):
+            self.read("chrome")
 
     def test_firefox_reads_plain_values_with_ms_or_s_expiry(self):
         self.firefox("abc.default", [
@@ -315,8 +315,8 @@ class ReadCookiesTest(unittest.TestCase):
             ("other.com", "hatch_sess", "NO", 1800000000),
         ])
         for browser, platform_ok in (("firefox", True), ("auto", False)):
-            with self.subTest(browser=browser), \
-                    patch.object(browsers, "supported", return_value=platform_ok):
+            with (self.subTest(browser=browser),
+                  patch.object(browsers, "supported", return_value=platform_ok)):
                 jar, source = self.read(browser)
                 self.assertEqual(source, "firefox (abc.default)")
                 self.assertEqual({c["name"]: (c["value"], c["expires"]) for c in jar},
@@ -350,21 +350,21 @@ class ReadCookiesTest(unittest.TestCase):
 class KeychainTest(unittest.TestCase):
     def test_denied_keychain_is_a_browser_error(self):
         result = subprocess.CompletedProcess([], 1, "", "access denied")
-        with patch.object(browsers.subprocess, "run", return_value=result):
-            with self.assertRaisesRegex(browsers.BrowserCookieError, "access denied"):
-                browsers._safe_storage_key("Chrome Safe Storage", "Chrome")
+        with (patch.object(browsers.subprocess, "run", return_value=result),
+              self.assertRaisesRegex(browsers.BrowserCookieError, "access denied")):
+            browsers._safe_storage_key("Chrome Safe Storage", "Chrome")
 
     def test_keychain_timeout_does_not_print_captured_password(self):
         error = subprocess.TimeoutExpired("security", 120, output="private-password")
-        with patch.object(browsers.subprocess, "run", side_effect=error):
-            with self.assertRaisesRegex(browsers.BrowserCookieError, "timed out") as cm:
-                browsers._safe_storage_key("Chrome Safe Storage", "Chrome")
+        with (patch.object(browsers.subprocess, "run", side_effect=error),
+              self.assertRaisesRegex(browsers.BrowserCookieError, "timed out") as cm):
+            browsers._safe_storage_key("Chrome Safe Storage", "Chrome")
         self.assertNotIn("private-password", str(cm.exception))
 
     def test_keychain_launch_error_is_a_browser_error(self):
-        with patch.object(browsers.subprocess, "run", side_effect=OSError("cannot launch")):
-            with self.assertRaisesRegex(browsers.BrowserCookieError, "cannot launch"):
-                browsers._safe_storage_key("Chrome Safe Storage", "Chrome")
+        with (patch.object(browsers.subprocess, "run", side_effect=OSError("cannot launch")),
+              self.assertRaisesRegex(browsers.BrowserCookieError, "cannot launch")):
+            browsers._safe_storage_key("Chrome Safe Storage", "Chrome")
 
 
 @unittest.skipUnless(sys.platform == "darwin", "CommonCrypto is macOS-only")

@@ -9,12 +9,14 @@ The microphone opens the way a call's does: Linux with the ALSA tools runs
 """
 import fractions
 import json
+import logging
 import queue
 import threading
 import time
 import uuid
 
 from curl_cffi import CurlWsFlag
+from curl_cffi.requests.exceptions import CurlError
 from curl_cffi.requests.websockets import WebSocketTimeout
 
 from . import devices
@@ -175,8 +177,8 @@ class Dictation:
     def say(self, state, **data):
         try:
             self.emit("dictation", {"recording_id": self.recording_id, "state": state, **data})
-        except Exception:
-            pass
+        except (OSError, RuntimeError, ValueError) as e:
+            logging.warning("Could not emit dictation state: %s", e)
 
     def start(self):
         self.running = True
@@ -228,7 +230,8 @@ class Dictation:
             data = {"kind": "auth", "message": str(e)}
         except (DictationError, AudioError) as e:
             data = {"kind": "dictation", "message": str(e)}
-        except Exception:
+        except (CurlError, OSError, RuntimeError, TimeoutError, ValueError, TypeError) as e:
+            logging.debug("Dictation session failed: %s", e)
             data = {"kind": "dictation", "message": "The dictation service was interrupted. Try again."}
         finally:
             self.stop_recorder()
@@ -238,8 +241,8 @@ class Dictation:
             if self.ws is not None:
                 try:
                     self.ws.close()
-                except Exception:
-                    pass
+                except (CurlError, OSError, RuntimeError) as e:
+                    logging.debug("Could not close dictation WebSocket: %s", e)
 
     def transcribe(self, chunks, capture_ready_by):
         buf = b""

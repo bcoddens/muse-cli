@@ -1,6 +1,7 @@
 import asyncio
 import array
 import io
+import itertools
 import math
 import os
 import queue
@@ -66,9 +67,8 @@ class Tone(AudioStreamTrack if AudioStreamTrack else object):
 
 class LoadTest(unittest.TestCase):
     def test_a_missing_stack_names_the_extra(self):
-        with mock.patch.dict(sys.modules, {"aiortc": None}):
-            with self.assertRaises(media.MediaUnavailable) as e:
-                media.load()
+        with mock.patch.dict(sys.modules, {"aiortc": None}), self.assertRaises(media.MediaUnavailable) as e:
+            media.load()
         self.assertIn("muse-cli[voice]", str(e.exception))
 
     def test_ice_tcp_requires_an_audio_track(self):
@@ -121,9 +121,9 @@ class MicTrackTest(unittest.TestCase):
         try:
             with os.fdopen(reader, "rb") as stream:
                 track = media.MicTrack(av, mock.Mock(stdout=stream))
-                with mock.patch.object(media, "RECORDER_READ_TIMEOUT", 0.01):
-                    with self.assertRaises(media.MediaStreamError):
-                        asyncio.run(track.recv())
+                with (mock.patch.object(media, "RECORDER_READ_TIMEOUT", 0.01),
+                      self.assertRaises(media.MediaStreamError)):
+                    asyncio.run(track.recv())
                 self.assertTrue(track.stopped)
         finally:
             os.close(writer)
@@ -191,33 +191,32 @@ class SoundCardTest(unittest.TestCase):
     def test_the_speaker_is_closed_if_the_microphone_cannot_open(self):
         card = FakeCard(broken=("input",))
         tools, portaudio, canceller = self.open(card)
-        with tools, portaudio, canceller:
-            with self.assertRaisesRegex(audio.AudioError, "Could not open the microphone"):
-                media.open_devices(av)
+        with tools, portaudio, canceller, self.assertRaisesRegex(audio.AudioError, "Could not open the microphone"):
+            media.open_devices(av)
         self.assertTrue(card.output.closed)
 
     def test_a_speaker_that_cannot_open_is_not_blamed_on_the_microphone(self):
         tools, portaudio, canceller = self.open(FakeCard(broken=("output",)))
-        with tools, portaudio, canceller:
-            with self.assertRaisesRegex(media.MediaError, "Could not open the speaker"):
-                media.open_devices(av)
+        with tools, portaudio, canceller, self.assertRaisesRegex(media.MediaError, "Could not open the speaker"):
+            media.open_devices(av)
 
     def test_a_missing_sound_card_library_says_what_to_install(self):
         with (mock.patch.object(media, "_alsa_tools", return_value=False),
-              mock.patch.object(media.devices, "portaudio", return_value=None)):
-            with mock.patch.object(media.sys, "platform", "win32"):
-                with self.assertRaisesRegex(media.MediaError, r"muse-cli\[voice\]"):
-                    media.open_devices(av)
-            with mock.patch.object(media.sys, "platform", "linux"):
-                with self.assertRaisesRegex(media.MediaError, "alsa-utils"):
-                    media.open_devices(av)
+              mock.patch.object(media.devices, "portaudio", return_value=None),
+              mock.patch.object(media.sys, "platform", "win32"),
+              self.assertRaisesRegex(media.MediaError, r"muse-cli\[voice\]")):
+            media.open_devices(av)
+        with (mock.patch.object(media, "_alsa_tools", return_value=False),
+              mock.patch.object(media.devices, "portaudio", return_value=None),
+              mock.patch.object(media.sys, "platform", "linux"),
+              self.assertRaisesRegex(media.MediaError, "alsa-utils")):
+            media.open_devices(av)
 
     def test_a_local_call_opens_the_sound_card_too(self):
         card = FakeCard(broken=("input",))
         tools, portaudio, canceller = self.open(card)
-        with tools, portaudio, canceller:
-            with self.assertRaises(audio.AudioError):
-                media.local_call()
+        with tools, portaudio, canceller, self.assertRaises(audio.AudioError):
+            media.local_call()
         self.assertTrue(card.output.closed)
 
     def test_the_card_microphone_makes_twenty_millisecond_frames(self):
@@ -249,9 +248,8 @@ class SoundCardTest(unittest.TestCase):
 
     def test_a_silent_card_ends_the_microphone_track(self):
         track = media.CardMic(av, media.devices.Input(FakeCard()))
-        with mock.patch.object(media, "RECORDER_READ_TIMEOUT", 0.01):
-            with self.assertRaises(media.MediaStreamError):
-                asyncio.run(track.recv())
+        with mock.patch.object(media, "RECORDER_READ_TIMEOUT", 0.01), self.assertRaises(media.MediaStreamError):
+            asyncio.run(track.recv())
         self.assertTrue(track.stopped)
 
     def test_the_card_speaker_plays_mono_and_reports_a_lost_device(self):
@@ -353,9 +351,9 @@ class SpeakerTest(unittest.TestCase):
               mock.patch.object(media, "player_command", return_value=["aplay"]),
               mock.patch.object(media._PulseEchoCancellation, "start", return_value=echo),
               mock.patch.object(media, "speaker", return_value=out),
-              mock.patch.object(media, "start_recorder", side_effect=audio.AudioError("missing mic"))):
-            with self.assertRaises(audio.AudioError):
-                media.open_devices(av)
+              mock.patch.object(media, "start_recorder", side_effect=audio.AudioError("missing mic")),
+              self.assertRaises(audio.AudioError)):
+            media.open_devices(av)
         out.close.assert_called_once_with()
         echo.close.assert_called_once_with()
 
@@ -579,9 +577,9 @@ class LocalCallTest(unittest.TestCase):
         with (mock.patch.object(media, "_alsa_tools", return_value=True),
               mock.patch.object(media, "require_recorder", return_value=["rec"]) as command,
               mock.patch.object(media, "start_recorder",
-                                side_effect=audio.AudioError("no mic")) as recorder):
-            with self.assertRaises(audio.AudioError):
-                media.local_call(out=out)
+                                side_effect=audio.AudioError("no mic")) as recorder,
+              self.assertRaises(audio.AudioError)):
+            media.local_call(out=out)
         command.assert_called_once_with(media.CALL_RATE)
         recorder.assert_called_once_with(["rec"])
         out.close.assert_called_once_with()
@@ -591,9 +589,9 @@ class LocalCallTest(unittest.TestCase):
         out = mock.Mock()
         with (mock.patch.object(media, "_alsa_tools", return_value=True),
               mock.patch.object(media, "require_recorder", return_value=["rec"]),
-              mock.patch.object(audio.subprocess, "Popen", side_effect=OSError("no rec")) as popen):
-            with self.assertRaises(audio.AudioError):
-                media.local_call(out=out)
+              mock.patch.object(audio.subprocess, "Popen", side_effect=OSError("no rec")) as popen,
+              self.assertRaises(audio.AudioError)):
+            media.local_call(out=out)
         self.assertEqual(popen.call_args.args[0], ["rec"])
         out.close.assert_called_once_with()
 
@@ -783,7 +781,7 @@ class JitterTest(unittest.TestCase):
             self.assertIn(30 * 960, timestamps)
             self.assertEqual(timestamps, sorted(set(timestamps)))
             self.assertLessEqual(release_times[0], 40)
-            self.assertLessEqual(max(b - a for a, b in zip(release_times, release_times[1:])), 140)
+            self.assertLessEqual(max(b - a for a, b in itertools.pairwise(release_times)), 140)
         finally:
             caller.close()
 

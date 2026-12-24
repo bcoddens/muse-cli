@@ -281,7 +281,7 @@ class FramingTest(unittest.TestCase):
         b, gw, *_ = make()
         gw.events = [ev(1)]
         self.run_lines(b, ['{"id": 1, "method": "open", "params": {"session_id": null}}',
-                           '{"id": 2, "method": "send", "params": {"text": "hi", '
+                           '{"id": 2, "method": "send", "params": {"text": "hi",',
                            '"in_reply_to": "assistant-msg-1"}}'])
         self.assertEqual(gw.opened[0][1]["in_reply_to"], "assistant-msg-1")
 
@@ -304,7 +304,7 @@ class ErrorKindTest(unittest.TestCase):
     def call(self, b, method, params=None):
         try:
             return {"result": b.dispatch(method, params or {})}
-        except Exception as e:
+        except (bridge.BadRequest, AuthError, GatewayError, TimeoutError) as e:
             return {"error": b.error_of(e)}
 
     def test_auth_emits_auth_needed(self):
@@ -423,7 +423,7 @@ class PollingTest(unittest.TestCase):
         self.advance(8)
         self.assertEqual([n for n in names(self.events) if n != "unread"],
                          ["draft", "draft", "message"])
-        final = [d for n, d in self.events if n == "message"][0]
+        final = next(d for n, d in self.events if n == "message")
         self.assertEqual(final["message"]["text"], "Hello world")
 
     def test_widget_after_reply_is_a_message_not_a_reply(self):
@@ -593,7 +593,7 @@ class StdoutIsolationTest(unittest.TestCase):
                 "print('stray print')\n"
                 "os.write(1, b'raw fd write\\n')\n"
                 "w.event('ready', {})\n")
-        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(r.stdout, '{"event":"ready","data":{}}\n')
         self.assertIn("stray print", r.stderr)
         self.assertIn("raw fd write", r.stderr)
@@ -686,9 +686,9 @@ class DemoBridgeTest(unittest.TestCase):
         self.assertEqual(tasks[0]["schedule"], "daily@07:30:00")
         self.assertTrue(tasks[0]["pausable"])
         self.assertEqual(self.call("task_pause", id="demo-task-1")["enabled"], False)
-        self.assertFalse([t for t in self.call("tasks")["tasks"] if t["id"] == "demo-task-1"][0]["enabled"])
+        self.assertFalse(next(t for t in self.call("tasks")["tasks"] if t["id"] == "demo-task-1")["enabled"])
         self.assertEqual(self.call("task_resume", id="demo-task-1")["enabled"], True)
-        self.assertTrue([t for t in self.call("tasks")["tasks"] if t["id"] == "demo-task-1"][0]["enabled"])
+        self.assertTrue(next(t for t in self.call("tasks")["tasks"] if t["id"] == "demo-task-1")["enabled"])
         self.assertTrue(self.call("task_runs")["runs"])
         mail = self.call("email")
         self.assertEqual(len(mail["threads"]), 3)
@@ -888,10 +888,10 @@ class DictationTest(unittest.TestCase):
             b._dictation_stack(threading.Event(), lambda state: said.append(state))
         install.assert_called_once()
         self.assertEqual(said, ["installing"])
-        with patch.object(media, "load", side_effect=media.MediaUnavailable("missing")), \
-                patch.object(extras, "install_voice", side_effect=extras.InstallError("no pip")):
-            with self.assertRaisesRegex(dictation.DictationError, "no pip"):
-                b._dictation_stack(threading.Event(), lambda state: None)
+        with (patch.object(media, "load", side_effect=media.MediaUnavailable("missing")),
+              patch.object(extras, "install_voice", side_effect=extras.InstallError("no pip")),
+              self.assertRaisesRegex(dictation.DictationError, "no pip")):
+            b._dictation_stack(threading.Event(), lambda state: None)
 
     @unittest.skipIf(importlib.util.find_spec("av") is None, "the voice extra is not installed")
     def test_card_recorder_resamples_to_16_khz_and_drains_after_close(self):
@@ -1028,7 +1028,7 @@ class VoiceCallTest(unittest.TestCase):
         self.addCleanup(install.stop)
 
     def test_a_missing_webrtc_stack_names_the_extra(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         with patch("muse_cli.media.load", side_effect=media.MediaUnavailable("pip install 'muse-cli[voice]'")):
             with self.assertRaises(bridge.VoiceCallError) as e:
                 b.voice_connect(None)
@@ -1036,7 +1036,7 @@ class VoiceCallTest(unittest.TestCase):
         self.install.assert_called_once()
 
     def test_a_missing_webrtc_stack_is_installed_before_the_call(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         session = FakeCall()
         self.install.side_effect = None
         missing = media.MediaUnavailable("pip install 'muse-cli[voice]'")
@@ -1049,7 +1049,7 @@ class VoiceCallTest(unittest.TestCase):
         reload.assert_called_once()
 
     def test_a_call_reports_connecting_then_active(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, events = make()
         session = FakeCall()
         b.voice_connect = lambda stop: session
         self.assertIsNone(self.start(b))
@@ -1062,7 +1062,7 @@ class VoiceCallTest(unittest.TestCase):
         ])
 
     def test_hanging_up_reports_the_end(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, events = make()
         session = FakeCall()
         b.voice_connect = lambda stop: session
         self.start(b)
@@ -1076,14 +1076,14 @@ class VoiceCallTest(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 1.5)
 
     def test_a_second_call_is_refused(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         b.voice_connect = lambda stop: FakeCall()
         self.start(b)
         with self.assertRaises(bridge.BadRequest):
             self.start(b)
 
     def test_a_call_can_start_again_after_hanging_up(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         b.voice_connect = lambda stop: FakeCall()
         self.start(b)
         b.dispatch("voice_call_stop", {"attempt_id": "a1"})
@@ -1093,14 +1093,14 @@ class VoiceCallTest(unittest.TestCase):
         self.assertFalse(b.voice.running)
 
     def test_hanging_up_without_a_call_is_refused(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         with self.assertRaises(bridge.BadRequest):
             b.dispatch("voice_call_stop", {"attempt_id": "a1"})
 
     def test_a_call_without_a_sound_card_ends_with_an_error_not_a_crash(self):
         # Windows has no ALSA tools, so it is the sound card or nothing.
-        b, gw, clock, events = make()
-        b.connect_fn = MagicMock(return_value=gw)
+        b, _gw, _clock, events = make()
+        b.connect_fn = MagicMock(return_value=_gw)
         with (patch.dict(os.environ), patch.object(bridge.media.sys, "platform", "win32"),
               patch.object(bridge.media.devices, "portaudio", return_value=None)):
             os.environ.pop("MUSE_CLI_VOICE_COSMOS", None)
@@ -1114,7 +1114,7 @@ class VoiceCallTest(unittest.TestCase):
         self.assertRegex(last["message"], "voice extra")
 
     def test_a_call_uses_the_local_audio_path(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         session = MagicMock()
         with patch.dict(os.environ, {"MUSE_CLI_VOICE_COSMOS": "0"}), patch.object(
             bridge.media, "local_call", return_value=session
@@ -1123,7 +1123,7 @@ class VoiceCallTest(unittest.TestCase):
         self.assertEqual(local.call_args.kwargs.get("stop").__class__, threading.Event)
 
     def test_cosmos_is_default_and_uses_the_injected_connector(self):
-        b, gw, clock, events = make()
+        b, gw, _clock, _events = make()
         b.connect_fn = MagicMock(return_value=gw)
         stop = threading.Event()
         session = FakeCall()
@@ -1142,7 +1142,7 @@ class VoiceCallTest(unittest.TestCase):
         b.close()
 
     def test_a_failed_connect_is_reported_as_a_voice_error(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, events = make()
         b.voice_connect = lambda stop: (_ for _ in ()).throw(
             bridge.VoiceCallError("Voice calls aren't available yet."))
         self.start(b)
@@ -1153,14 +1153,14 @@ class VoiceCallTest(unittest.TestCase):
                                       "message": "Voice calls aren't available yet."}), events)
 
     def test_an_expired_login_is_marked_as_auth(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         b.connect_fn = MagicMock(side_effect=AuthError("no cookies at x"))
         with self.assertRaises(bridge.VoiceCallError) as e:
             b._connect_voice()
         self.assertEqual(e.exception.kind, "auth")
 
     def test_an_expired_login_reaches_the_app_as_auth(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, events = make()
         error = bridge.VoiceCallError("Could not open the call's connection: no cookies")
         error.kind = "auth"
         b.voice_connect = lambda stop: (_ for _ in ()).throw(error)
@@ -1173,7 +1173,7 @@ class VoiceCallTest(unittest.TestCase):
                                       "kind": "auth"}), events)
 
     def test_closing_the_bridge_ends_the_call(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, events = make()
         session = FakeCall()
         b.voice_connect = lambda stop: session
         self.start(b)
@@ -1214,7 +1214,7 @@ class ApprovalTest(unittest.TestCase):
         b.poll_approvals()
         events.clear()
         b.m_approval_decide({"id": "a1", "decision": "allow_once", "revision": 3})
-        decide = [c for c in gw.calls if c[0] == "egress.approval.decide"]
+        decide = next(c for c in gw.calls if c[0] == "egress.approval.decide")
         self.assertEqual(decide[0][1], {"approval_id": "a1", "decision": "allow_once",
                                         "notification_channel": "ui",
                                         "expected_message_revision": 3})
@@ -1363,7 +1363,7 @@ class ApprovalTest(unittest.TestCase):
         self.assertNotIn("egress.approval.decide", [method for method, _ in gw.calls])
 
     def test_empty_decision_rejected(self):
-        b, gw, clock, events = make()
+        b, _gw, _clock, _events = make()
         with self.assertRaises(bridge.BadRequest):
             b.m_approval_decide({"id": "a1", "decision": ""})
 

@@ -602,7 +602,7 @@ class CosmosCall:
             try:
                 if self.started_at is not None:
                     self._end(gw)
-            except Exception:
+            except (VoiceCallError, GatewayError, OSError, RuntimeError, ValueError, TypeError):
                 # A transport failure here leaves the Gateway's socket suspect.
                 reusable = False
                 raise VoiceCallError("Call ended locally. Cosmos did not confirm the hang-up.") from None
@@ -662,7 +662,7 @@ def cosmos_call(gateway, stop, timeout=20):
     except media.CallCancelled:
         call.close()
         raise
-    except Exception:
+    except (VoiceCallError, GatewayError, OSError, RuntimeError, ValueError, TypeError):
         try:
             call.close(reusable=False)
         except VoiceCallError as exc:
@@ -734,8 +734,8 @@ class VoiceCall:
     def say(self, state, **data):
         try:
             self.emit("voice_call", {"attempt_id": self.attempt_id, "state": state, **data})
-        except Exception:
-            pass
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            log.debug("Could not emit voice-call state: %s", exc)
 
     def start(self):
         self.running = True
@@ -771,7 +771,7 @@ class VoiceCall:
             state, data = "ended", {"reason": reason}
         except media.CallCancelled:
             state, data = "ended", {"reason": "hung up"}
-        except Exception as e:  # the worker reports errors, it never crashes
+        except (VoiceCallError, GatewayError, media.MediaError, OSError, RuntimeError, ValueError, TypeError) as e:
             if isinstance(e, VoiceCallError):
                 data = {"message": str(e)}
                 if e.kind:
@@ -783,7 +783,7 @@ class VoiceCall:
             if session is not None:
                 try:
                     session.close()
-                except Exception as e:
+                except (VoiceCallError, GatewayError, media.MediaError, OSError, RuntimeError) as e:
                     message = str(e) if isinstance(e, VoiceCallError) else "Could not close the voice call."
                     state, data = "error", {"message": message}
                     if self.cancelled.is_set():

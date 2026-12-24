@@ -78,9 +78,9 @@ class UpdateCommandTest(unittest.TestCase):
         with patch.object(update, "upgrade_argv", return_value=["uv", "tool", "upgrade", "muse-cli"]), \
                 patch.object(update.shutil, "which", return_value="/usr/bin/uv"), \
                 patch.object(update, "skill_path", return_value=__file__), \
-                patch("subprocess.call", return_value=0) as call:
-            with self.assertRaises(SystemExit) as ctx:
-                update.cmd_update(self.args())
+                patch("subprocess.call", return_value=0) as call, \
+                self.assertRaises(SystemExit) as ctx:
+            update.cmd_update(self.args())
         self.assertEqual(ctx.exception.code, 0)
         self.assertEqual(call.call_args_list[0].args[0], ["uv", "tool", "upgrade", "muse-cli"])
         self.assertEqual(call.call_args_list[1].args[0][1:],
@@ -91,17 +91,17 @@ class UpdateCommandTest(unittest.TestCase):
             with patch.object(update, "upgrade_argv", return_value=["uv", "tool", "upgrade", "muse-cli"]), \
                     patch.object(update.shutil, "which", return_value="/usr/bin/uv"), \
                     patch.object(update, "skill_path", return_value=exists_path), \
-                    patch("subprocess.call", return_value=code) as call:
-                with self.assertRaises(SystemExit) as ctx:
-                    update.cmd_update(self.args())
+                    patch("subprocess.call", return_value=code) as call, \
+                    self.assertRaises(SystemExit) as ctx:
+                update.cmd_update(self.args())
             self.assertEqual(ctx.exception.code, code)
             self.assertEqual(call.call_count, 1)
 
     def test_skill_flag_only_syncs_the_skill(self):
         with patch("muse_cli.skill.sync_skill", return_value=("installed", "/x/SKILL.md")) as sync, \
-                patch("subprocess.call") as call:
-            with self.assertRaises(SystemExit) as ctx:
-                update.cmd_update(self.args(skill_only=True))
+                patch("subprocess.call") as call, \
+                self.assertRaises(SystemExit) as ctx:
+            update.cmd_update(self.args(skill_only=True))
         self.assertEqual(ctx.exception.code, 0)
         sync.assert_called_once_with(create=True)
         call.assert_not_called()

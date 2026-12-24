@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import time
+
 # Enable GNU readline / libedit for line editing, history, and proper
 # CJK/wide-character deletion (wcwidth). It is a standard library C extension,
 # but unavailable on native Windows or stripped/minimal Python installations.
@@ -43,14 +44,16 @@ def clean(text):
 
 def load_state():
     try:
-        return json.load(open(STATE))
+        with open(STATE) as file:
+            return json.load(file)
     except (OSError, ValueError):
         return {"session_id": None, "title": "main chat"}
 
 
 def save_state(st):
     os.makedirs(CONFIG_DIR, exist_ok=True)
-    json.dump(st, open(STATE, "w"), indent=2)
+    with open(STATE, "w") as file:
+        json.dump(st, file, indent=2)
 
 
 def is_not_found(err):
@@ -71,7 +74,7 @@ class Chat:
             sub_actions = [a for a in self.parser._actions if a.dest == "cmd"]
             choices = [k for k in sub_actions[0].choices if k != "chat"] if sub_actions else []
             repl_cmds = ["chats", "open", "main", "new", "history", "login", "help", "exit", "quit"]
-            all_cmds = sorted(set(f"/{c}" for c in repl_cmds + choices))
+            all_cmds = sorted({f"/{c}" for c in repl_cmds + choices})
 
             def complete(text, state):
                 line = (readline.get_line_buffer().lstrip() if hasattr(readline, "get_line_buffer") else "") or text
@@ -84,7 +87,7 @@ class Chat:
             try:
                 delims = readline.get_completer_delims().replace("/", "").replace("-", "")
                 readline.set_completer_delims(delims)
-            except Exception:
+            except (AttributeError, RuntimeError):
                 pass
             readline.set_completer(complete)
             if "libedit" in (readline.__doc__ or ""):
@@ -307,7 +310,7 @@ def cmd_chat(_args):
             chat.switch(None, "main chat")
         else:
             print(f"(Could not load history: {e})")
-    except Exception as e:
+    except (OSError, ValueError, TypeError) as e:
         print(f"(Could not load history: {e})")
     try:
         while True:
@@ -329,11 +332,11 @@ def cmd_chat(_args):
                     chat.switch(None, "main chat")
                 else:
                     print(f"Gateway error: {e}")
-            except Exception as e:  # dropped connection: reconnect so the next try works
+            except (AuthError, GatewayError, OSError) as e:  # dropped connection: reconnect so the next try works
                 print(f"Connection problem ({e}). Reconnected; please try again.")
                 try:
                     chat.reconnect()
-                except Exception as e2:
+                except (AuthError, GatewayError, OSError) as e2:
                     print(f"Still can't connect: {e2}")
     except KeyboardInterrupt:
         pass

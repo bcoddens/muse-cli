@@ -17,9 +17,9 @@ import shutil
 import subprocess
 import sys
 import threading
-from contextlib import suppress
 import time
 import uuid
+from contextlib import suppress
 
 from . import devices
 from .audio import RATE, SAMPLE_BYTES, AudioError, require_recorder, start_recorder, terminate
@@ -189,8 +189,8 @@ def server_identity():
     issue one; the answer we verify carries the matching fingerprint.
     """
     _, _ = load()
-    from cryptography.hazmat.primitives import serialization
     from aiortc.rtcdtlstransport import RTCCertificate
+    from cryptography.hazmat.primitives import serialization
 
     cert = RTCCertificate.generateCertificate()
     sha = next(f for f in cert.getFingerprints() if f.algorithm == "sha-256")
@@ -504,7 +504,7 @@ class Call:
                 frame = await track.recv()
                 self.received += 1
                 self.sink(frame)
-            except Exception:
+            except (MediaStreamError, OSError, RuntimeError):
                 # A dead sink must not leave the call looking healthy.
                 self.failed = True
                 return
@@ -608,7 +608,7 @@ class Session:
         self._loop = asyncio.get_running_loop()
         try:
             self.call = build()
-        except Exception as e:
+        except (MediaError, OSError, RuntimeError, ValueError, ImportError) as e:
             self._error = e
         finally:
             self._ready.set()
@@ -620,7 +620,7 @@ class Session:
             call, self.call = self.call, None
             try:
                 await asyncio.wait_for(call.close(), timeout=5)
-            except Exception:
+            except (OSError, RuntimeError, asyncio.TimeoutError):
                 log.warning("Could not close the voice media session.")
 
     def run(self, coro):

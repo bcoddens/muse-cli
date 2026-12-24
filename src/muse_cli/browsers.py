@@ -160,7 +160,7 @@ def _muse_rows(path, sql=CHROMIUM_SQL):
 def _safe_storage_key(service, account):
     try:
         r = subprocess.run(["security", "find-generic-password", "-w", "-s", service, "-a", account],
-                           capture_output=True, text=True, timeout=KEYCHAIN_WAIT)
+                           capture_output=True, text=True, timeout=KEYCHAIN_WAIT, check=False)
     except subprocess.TimeoutExpired:
         raise BrowserCookieError("timed out waiting for the macOS keychain prompt")
     except OSError as e:

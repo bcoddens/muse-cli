@@ -595,10 +595,7 @@ class Backend:
 
     def drop_gw(self):
         if self._gw is not None:
-            try:
-                self._gw.close()
-            except Exception:
-                pass
+            self._gw.close()
             self._gw = None
 
     def close(self):
@@ -630,7 +627,7 @@ class Backend:
             self.gw()
         except AuthError:
             pass
-        except Exception:
+        except (GatewayError, TimeoutError, OSError):
             self.backoff = min(BACKOFF_MAX, self.backoff * 2 or 2)
             self.reconnect_at = self.clock() + self.backoff
 
@@ -680,7 +677,7 @@ class Backend:
             else:
                 self.failed(e)
             return
-        except Exception as e:
+        except (TimeoutError, OSError) as e:
             self.failed(e)
             return
         finally:
@@ -715,7 +712,7 @@ class Backend:
         except AuthError as e:
             self.auth_lost(e)
             return
-        except Exception:
+        except (GatewayError, TimeoutError, OSError):
             # Sentinel may be absent for an account; keep chat online and retry.
             self._approval_backoff()
             return
@@ -729,7 +726,7 @@ class Backend:
         except AuthError as e:
             self.auth_lost(e)
             return
-        except Exception as e:
+        except (GatewayError, TimeoutError, OSError) as e:
             self.failed(e)
             return
         self.failures = 0
@@ -775,8 +772,8 @@ class Backend:
             self.drop_gw()
             try:
                 self.gw()
-            except Exception:
-                pass
+            except (AuthError, GatewayError, TimeoutError, OSError) as reconnect_error:
+                self.emit("log", {"level": "warn", "text": f"Gateway reconnect failed: {reconnect_error}"})
         return {"kind": "internal", "message": f"{type(e).__name__}: {e}"}
 
     def history_events(self, session_id, limit, before_seq=None):
@@ -825,7 +822,7 @@ class Backend:
             self.drop_gw()
             try:
                 self.gw()
-            except Exception as e:
+            except (AuthError, GatewayError, TimeoutError, OSError) as e:
                 buf.write(f"signed in, but could not connect: {e}\n")
         return {"ok": ok, "log": buf.getvalue()}
 
@@ -1095,7 +1092,7 @@ class Backend:
     def _connect_voice(self):
         try:
             return self.connect_fn(self.config())
-        except Exception as e:
+        except (AuthError, GatewayError, TimeoutError, OSError) as e:
             raise VoiceCallError(f"Could not open the call's connection: {e}",
                                  kind="auth" if isinstance(e, AuthError) else None) from None
 
@@ -1173,7 +1170,8 @@ def handle(backend, writer, raw):
         if not isinstance(method, str):
             raise BadRequest("a request is an object with 'id' and 'method'")
         result = backend.dispatch(method, req.get("params") or {})
-    except Exception as e:
+    except (BadRequest, AuthError, GatewayError, TimeoutError, OSError, VoiceCallError,
+            DictationError, ValueError, TypeError) as e:
         backend.after.clear()
         writer.send({"id": rid, "error": backend.error_of(e)})
         return True
@@ -1223,7 +1221,7 @@ def serve(backend, fd, writer):
                 break
             try:
                 backend.tick()
-            except Exception as e:
+            except (AuthError, GatewayError, TimeoutError, OSError) as e:
                 backend.emit("log", {"level": "error", "text": f"poll failed: {e}"})
     finally:
         backend.close()

@@ -97,9 +97,9 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
     def test_failed_install_is_retried(self):
-        with patch.object(tui.subprocess, "run", return_value=done(1, "", "error: lockfile had changes")):
-            with self.assertRaises(tui.SetupError) as cm:
-                tui.prepare("/b", src=self.app)
+        with patch.object(tui.subprocess, "run", return_value=done(1, "", "error: lockfile had changes")), \
+                self.assertRaises(tui.SetupError) as cm:
+            tui.prepare("/b", src=self.app)
         self.assertIn("lockfile had changes", str(cm.exception))
         dest = tui.cache_root() / tui.app_hash(self.app)
         self.assertFalse((dest / tui.MARKER).exists())
@@ -278,9 +278,9 @@ class RoutingTest(unittest.TestCase):
         chat.assert_called_once()
 
     def test_tui_command_and_exit_code(self):
-        with patch.object(tui, "launch", return_value=4) as launch:
-            with self.assertRaises(SystemExit) as cm:
-                cli.main(["tui", "--demo"])
+        with patch.object(tui, "launch", return_value=4) as launch, \
+                self.assertRaises(SystemExit) as cm:
+            cli.main(["tui", "--demo"])
         self.assertEqual(cm.exception.code, 4)
         self.assertEqual(launch.call_args[1], {"demo": True, "bun": None, "ask": True})
         with patch.object(tui, "launch", return_value=0):
