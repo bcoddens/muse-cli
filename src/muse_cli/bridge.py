@@ -15,10 +15,12 @@ import sys
 import threading
 import time
 
+from curl_cffi import CurlError
+
 from . import __version__, audio, cli, extras, media
 from .chat import QUIET, WAIT, is_not_found, load_state, save_state
 from .dictation import Dictation, DictationError, card_recorder
-from .gateway import AuthError, GatewayError, fetch_voyager_token, load_cookies
+from .gateway import AuthError, GatewayError, error_text, fetch_voyager_token, load_cookies
 from .voice_call import VoiceCall, VoiceCallError, VoiceGateway, cosmos_call
 
 
@@ -583,7 +585,7 @@ class Backend:
                 self.set_state("auth_needed", str(e))
                 raise
             except Exception as e:
-                self.set_state("offline", str(e))
+                self.set_state("offline", error_text(e))
                 raise
             self.failures, self.backoff, self.reconnect_at = 0, 0, None
             now = self.clock()
@@ -597,6 +599,15 @@ class Backend:
         if self._gw is not None:
             self._gw.close()
             self._gw = None
+
+    def renew_gw(self):
+        """Replace a connection that dropped, so the next try works."""
+        if self._gw is not None:
+            self.drop_gw()
+            try:
+                self.gw()
+            except (AuthError, GatewayError, TimeoutError, OSError, CurlError) as e:
+                self.emit("log", {"level": "warn", "text": f"Gateway reconnect failed: {error_text(e)}"})
 
     def close(self):
         if self.dictation is not None:
@@ -620,7 +631,7 @@ class Backend:
         self.drop_gw()
         self.backoff = min(BACKOFF_MAX, self.backoff * 2 or 2)
         self.reconnect_at = self.clock() + self.backoff
-        self.set_state("offline", str(err))
+        self.set_state("offline", error_text(err))
 
     def reconnect(self):
         try:
@@ -767,14 +778,8 @@ class Backend:
             return out
         if isinstance(e, TimeoutError):
             return {"kind": "timeout", "message": str(e)}
-        # Most likely a dropped connection: reconnect so the next try works.
-        if self._gw is not None:
-            self.drop_gw()
-            try:
-                self.gw()
-            except (AuthError, GatewayError, TimeoutError, OSError) as reconnect_error:
-                self.emit("log", {"level": "warn", "text": f"Gateway reconnect failed: {reconnect_error}"})
-        return {"kind": "internal", "message": f"{type(e).__name__}: {e}"}
+        self.renew_gw()  # Most likely a dropped connection.
+        return {"kind": "internal", "message": f"{type(e).__name__}: {error_text(e)}"}
 
     def history_events(self, session_id, limit, before_seq=None):
         body = {"limit": limit}
@@ -1051,7 +1056,11 @@ class Backend:
             raise BadRequest("'path' must be a sandbox:// path or a media URL")
         directory = _str(p, "dir", required=False)
         directory = os.path.expanduser(directory) if directory else self.download_dir()
-        return {"rows": cli.save_resources(self.gw(), [{"path": path}], directory)}
+        size = _int(p, "byte_len", None, low=0, high=2 ** 62)
+        rows = cli.save_resources(self.gw(), [{"path": path, "byte_len": size}], directory)
+        if rows[0].get("disconnected"):
+            self.renew_gw()
+        return {"rows": rows}
 
     def m_dictation_start(self, p):
         recording_id = _str(p, "recording_id")
