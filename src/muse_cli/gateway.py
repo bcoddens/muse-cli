@@ -57,6 +57,20 @@ class AuthError(RuntimeError):
     pass
 
 
+class ConnectionLost(ConnectionError):
+    """The open WebSocket broke (reset, closed by the VM). Reconnect to recover."""
+
+
+def _socket_error(e):
+    """Turn a curl failure on an open socket into a standard exception.
+
+    CurlError is not an OSError, so callers that handle network failures would
+    let it through. Keep curl's text out: it can hold the connection URL."""
+    if is_timeout(e):
+        return TimeoutError("gateway response timed out")
+    return ConnectionLost(f"gateway connection lost: {error_text(e)}")
+
+
 def is_timeout(e):
     return isinstance(e, (TimeoutError, rq.exceptions.Timeout)) or (
         isinstance(e, CurlError) and e.code == CurlECode.OPERATION_TIMEDOUT)
@@ -354,6 +368,9 @@ class Gateway:
         except (WebSocketTimeout, rq.exceptions.Timeout):
             self.close()
             raise TimeoutError("gateway handshake timed out") from None
+        except CurlError as e:
+            self.close()
+            raise _socket_error(e) from None
         except BaseException:
             self.close()
             raise
@@ -370,7 +387,10 @@ class Gateway:
         fr = NoiseTransportFrame(chunk_id=chunk_id, chunk_index=0, total_chunks=1,
                                  payload=outer.SerializeToString())
         with self._send_lock:
-            self.ws.send_bytes(bytes(self.noise.encrypt(fr.SerializeToString())))
+            try:
+                self.ws.send_bytes(bytes(self.noise.encrypt(fr.SerializeToString())))
+            except CurlError as e:
+                raise _socket_error(e) from None
 
     def _read_frame(self, deadline=None):
         # Serialized so two threads can never interleave ws.recv / Noise
@@ -389,6 +409,8 @@ class Gateway:
                     data, _flags = self.ws.recv(timeout=remaining)
                 except WebSocketTimeout:
                     raise TimeoutError("gateway response timed out") from None
+                except CurlError as e:
+                    raise _socket_error(e) from None
                 pt = bytes(self.noise.decrypt(bytes(data)))
                 ntf = NoiseTransportFrame()
                 ntf.ParseFromString(pt)
@@ -625,4 +647,8 @@ class Gateway:
         return out
 
     def close(self):
-        self.ws.close()
+        # Closing a socket the peer already reset fails too; it is gone either way.
+        try:
+            self.ws.close()
+        except (CurlError, OSError):
+            pass

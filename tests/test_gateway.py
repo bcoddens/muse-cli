@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
+from curl_cffi import CurlECode, CurlError
 from curl_cffi.requests.websockets import WebSocketTimeout
 
 from muse_cli import gateway
@@ -18,6 +19,7 @@ from muse_cli.gateway import (
     ROUTES,
     SERVICE_IDS,
     AuthError,
+    ConnectionLost,
     Gateway,
     GatewayError,
     NoiseTransportFrame,
@@ -96,6 +98,41 @@ class ReadFrameTest(unittest.TestCase):
         gw = make_gateway(frames)
         self.assertEqual(gw._read_frame().response.body, b"small")
         self.assertEqual(gw._read_frame().response.body, b"y" * 200)
+
+
+class SocketFailureTest(unittest.TestCase):
+    """curl's errors are not OSErrors; callers must see standard exceptions."""
+
+    def reset(self):
+        return CurlError("Failed to WS_SEND, curl: (55) Send failure: Connection reset by peer",
+                         code=CurlECode.SEND_ERROR)
+
+    def test_send_on_reset_socket_is_connection_lost(self):
+        gw = make_gateway([])
+        gw._send_lock = threading.Lock()
+        gw.ws.send_bytes.side_effect = self.reset()
+        gw.noise.encrypt.side_effect = lambda data: data
+        with self.assertRaises(ConnectionLost) as cm:
+            gw._send_envelope(0, b"x")
+        self.assertIsInstance(cm.exception, OSError)
+        self.assertIn("send error", str(cm.exception))
+
+    def test_recv_on_reset_socket_is_connection_lost(self):
+        gw = make_gateway([])
+        gw.ws.recv.side_effect = CurlError("recv failed", code=CurlECode.RECV_ERROR)
+        with self.assertRaises(ConnectionLost):
+            gw._read_frame()
+
+    def test_curl_timeout_is_timeout(self):
+        gw = make_gateway([])
+        gw.ws.recv.side_effect = CurlError("slow", code=CurlECode.OPERATION_TIMEDOUT)
+        with self.assertRaises(TimeoutError):
+            gw._read_frame()
+
+    def test_close_of_dead_socket_is_quiet(self):
+        gw = make_gateway([])
+        gw.ws.close.side_effect = self.reset()
+        gw.close()
 
 
 class WebSocketUpgradeTest(unittest.TestCase):
