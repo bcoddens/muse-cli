@@ -16,6 +16,13 @@ from curl_cffi import CurlError
 from muse_cli import bridge, demo, dictation, extras, gateway, media
 from muse_cli.gateway import AuthError, GatewayError
 
+try:
+    media.load()
+    HAVE_VOICE = True
+except media.MediaUnavailable:
+    HAVE_VOICE = False
+NO_VOICE = "the voice extra is not installed"
+
 NOT_FOUND = '{"ok":false,"error":{"code":"not_found","message":"session not found"}}'
 
 
@@ -1119,6 +1126,7 @@ class VoiceCallTest(unittest.TestCase):
         with self.assertRaises(bridge.BadRequest):
             b.dispatch("voice_call_stop", {"attempt_id": "a1"})
 
+    @unittest.skipUnless(HAVE_VOICE, NO_VOICE)
     def test_a_call_without_a_sound_card_ends_with_an_error_not_a_crash(self):
         # Windows has no ALSA tools, so it is the sound card or nothing.
         b, _gw, _clock, events = make()
@@ -1135,6 +1143,7 @@ class VoiceCallTest(unittest.TestCase):
         self.assertEqual(last["state"], "error")
         self.assertRegex(last["message"], "voice extra")
 
+    @unittest.skipUnless(HAVE_VOICE, NO_VOICE)
     def test_a_call_uses_the_local_audio_path(self):
         b, _gw, _clock, _events = make()
         session = MagicMock()
@@ -1144,6 +1153,7 @@ class VoiceCallTest(unittest.TestCase):
             self.assertIs(b.voice_connect(threading.Event()), session)
         self.assertEqual(local.call_args.kwargs.get("stop").__class__, threading.Event)
 
+    @unittest.skipUnless(HAVE_VOICE, NO_VOICE)
     def test_cosmos_is_default_and_uses_the_injected_connector(self):
         b, gw, _clock, _events = make()
         b.connect_fn = MagicMock(return_value=gw)
