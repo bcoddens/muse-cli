@@ -253,6 +253,9 @@ chat / feed / goals / ideas / sessions / ...
   `expiry` is milliseconds in current Firefox, seconds in older releases.
   Roots: `%APPDATA%\Mozilla\Firefox\Profiles`, `~/Library/Application
   Support/Firefox/Profiles`, `~/.mozilla/firefox` (plus snap and flatpak).
+  Under WSL (`WSL_DISTRO_NAME`, or `microsoft` in the kernel release),
+  Python reports `linux`, so the Windows roots are added for every
+  `/mnt/c/Users/*`; the sqlite copy reads fine over the drvfs mount.
   The newest unexpired `hatch_sess` across profiles wins.
 - Without those (and with `--browser agent-browser`) `auth export` reads cookies
   from the user's own Google Chrome through agent-browser `--auto-connect`.
