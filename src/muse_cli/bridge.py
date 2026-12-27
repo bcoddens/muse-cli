@@ -20,7 +20,7 @@ from curl_cffi import CurlError
 from . import __version__, audio, cli, extras, media
 from .chat import QUIET, WAIT, is_not_found, load_state, save_state
 from .dictation import Dictation, DictationError, card_recorder
-from .gateway import AuthError, GatewayError, error_text, fetch_voyager_token, load_cookies
+from .gateway import AuthError, GatewayError, error_text, fetch_voyager_token, load_cookies, server_reason
 from .voice_call import VoiceCall, VoiceCallError, VoiceGateway, cosmos_call
 
 
@@ -334,34 +334,6 @@ def _presentation(ev):
             "role": "user" if p.get("role") == "user" else "assistant", "text": "",
             "at_ms": ev.get("occurred_at_ms") or p.get("display_text_updated_at_ms"),
             "final": True, "push": False, "files": files, "choices": [], "card": c, "widget": True}
-
-
-def server_reason(e):
-    """(code, message) from a gateway error body such as {"error": {...}}."""
-    body = e.payload
-    if isinstance(body, (bytes, bytearray)):
-        body = body.decode("utf-8", "replace")
-    if isinstance(body, str):
-        try:
-            body = json.loads(body)
-        except ValueError:
-            return None, None
-    err = body.get("error") if isinstance(body, dict) else None
-    if isinstance(err, str):
-        return None, err
-    if not isinstance(err, dict):
-        return None, None
-    code = err.get("code") if isinstance(err.get("code"), str) else None
-    message = err.get("message") if isinstance(err.get("message"), str) else None
-    if e.status == 404 and code == "email_upstream_rejected" and message:
-        try:
-            problem = json.loads(message)
-        except ValueError:
-            return code, message
-        if isinstance(problem, dict) and problem.get("type") == "emailMailboxNotFound":
-            detail = problem.get("detail")
-            return "emailMailboxNotFound", detail if isinstance(detail, str) else None
-    return code, message
 
 
 def to_messages(events):

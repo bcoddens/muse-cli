@@ -196,8 +196,10 @@ muse-cli download <seq|message-id|sandbox://...> -o DIR # save them locally
 muse-cli history --limit 3 --download DIR               # save files from these messages
 muse-cli send "make an image of X" --wait 300 --download DIR
 muse-cli activity --limit 20                            # recent agent activity log
+muse-cli activity --goals                               # activity goals, with the goal_id for goal-actions
 muse-cli feed --limit 5                                 # also: feed-status, feed-prompt
-muse-cli goals                                          # one goal: muse-cli goal <id>; actions: goal-actions <id>
+muse-cli goals                                          # one goal: muse-cli goal <id>
+muse-cli goal-actions <goal_id> --limit 5               # steps of an activity goal (id from activity --goals)
 muse-cli ideas                                          # one idea: muse-cli idea <id>
 muse-cli unread
 muse-cli seen <thread-id>
@@ -285,8 +287,12 @@ commands above; use raw only for methods with no wrapper.
 - Muse Mail, the Trusted Network (`peers`), Space templates, and single-message
   deletion are enabled per account/VM. `email` failing with
   `email_not_enabled` or `email_upstream_rejected` (`emailMailboxNotFound`,
-  exit 3) means the account has no Muse Mail, not a broken install. `peers`
+  exit 3, printed as `Muse Mail is not set up for this agent (...)`) means
+  the account has no Muse Mail, not a broken install. `peers`
   prints `availability: "disabled"` and a note when the Trusted Network is off.
+- `goal-actions` takes a `goal_id` (`activity_thread:...`) from
+  `activity --goals`. Ids from `goals` (`goal_...`) are a different kind of
+  goal and always return 404 `activity goal not found`.
 - `delete-turn` deletes a whole turn and works on current VMs;
   `delete-message` deletes one message when enabled (otherwise exits 3 with
   `chat.delete_message is disabled`).

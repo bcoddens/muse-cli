@@ -786,6 +786,7 @@ class JitterTest(unittest.TestCase):
             caller.close()
 
 
+@unittest.skipIf(av is None, "the voice extra is not installed")
 class ServerIdentityTest(unittest.TestCase):
     def test_the_passive_identity_is_usable(self):
         from cryptography import x509

@@ -270,10 +270,12 @@ muse-cli delete-turn <message-id>                 # delete a turn (--thread for 
 muse-cli delete-message <message-id>              # delete one message (when enabled on the VM)
 muse-cli unread                                   # unread counts
 muse-cli activity --limit 20                      # recent agent activity
+muse-cli activity --goals                         # activity goals, with the goal_id for goal-actions
 muse-cli feed --limit 5
 muse-cli feed-status                              # also: feed-prompt
 muse-cli feed-react <unit-id> love                # or like, dislike
-muse-cli goals                                    # one goal: muse-cli goal <id>; actions: goal-actions <id>
+muse-cli goals                                    # one goal: muse-cli goal <id>
+muse-cli goal-actions <goal_id>                   # steps of an activity goal (id from activity --goals)
 muse-cli ideas                                    # one idea: muse-cli idea <id>
 muse-cli idea-exec <idea-id>                      # agent acts on the idea
 
@@ -395,7 +397,8 @@ random device id is generated on first run.
 
 Some features are rolled out per account. When yours does not have one, the
 command exits with a gateway error that names it, for example
-`email_not_enabled` for Muse Mail. `peers` reports when the Trusted Network is
+`email_not_enabled` for Muse Mail (`email` prints `Muse Mail is not set up
+for this agent (...)`). `peers` reports when the Trusted Network is
 turned off instead of failing. `export-data` streams the ZIP to disk (the
 server picks the file name), so a large agent does not need the memory.
 

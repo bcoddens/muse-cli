@@ -33,6 +33,7 @@ from .gateway import (
     fetch_session_info,
     is_timeout,
     load_cookies,
+    server_reason,
 )
 from .update import cmd_update, finish_update_check, start_update_check
 
@@ -1071,7 +1072,14 @@ def email_thread_row(t):
 def cmd_email(args):
     gw = connect(load_config())
     try:
-        mailbox = gw.call_json("email.mailbox.get")
+        try:
+            mailbox = gw.call_json("email.mailbox.get")
+        except GatewayError as e:
+            code, message = server_reason(e)
+            if code == "emailMailboxNotFound" or (code or "").endswith("_not_enabled"):
+                raise GatewayError(e.status, f"Muse Mail is not set up for this agent ({code}): "
+                                             f"{message or 'no mailbox'}") from None
+            raise
         d = gw.call_json("email.threads.list", body={"cursor": args.cursor} if args.cursor else {})
         if args.raw:
             out({"mailbox": mailbox, "threads": d}); return
@@ -1333,11 +1341,32 @@ def cmd_delete_turn(args):
         gw.close()
 
 
+# What the web app sends with activity.list: entries for the agent's activity
+# goals, whose ids are what activity.goal_actions takes.
+ACTIVITY_GOAL_CAPABILITIES = ["ACTIVITY_FEED_GOALS", "ACTIVITY_FEED_GOAL_ACTIONS_LAZY"]
+
+
 def activity_rows(d):
     rows = []
     for day in d.get("days", []):
         date = day.get("date")
         for a in day.get("activities", []):
+            details = a.get("details") if isinstance(a.get("details"), dict) else {}
+            goal = details.get("goal") if isinstance(details.get("goal"), dict) else None
+            if goal is not None:
+                rows.append({
+                    "date": date,
+                    "timestamp": a.get("timestamp"),
+                    "type": a.get("type"),
+                    "goal_id": goal.get("id"),
+                    "name": _plain_text(goal.get("name")),
+                    "subtitle": _plain_text(goal.get("subtitle")),
+                    "status": a.get("status"),
+                    "status_title": _plain_text(goal.get("status_title")),
+                    "goal_action_count": details.get("goal_action_count"),
+                    "message_id": a.get("message_id"),
+                })
+                continue
             rows.append({
                 "date": date,
                 "timestamp": a.get("timestamp"),
@@ -1354,7 +1383,8 @@ def activity_rows(d):
 def cmd_activity(args):
     gw = connect(load_config())
     try:
-        d = gw.call_json("activity.list")
+        query = {"capabilities": ACTIVITY_GOAL_CAPABILITIES} if getattr(args, "goals", False) else None
+        d = gw.call_json("activity.list", query=query)
         if args.raw:
             out(d); return
         rows = activity_rows(d)
@@ -1367,7 +1397,15 @@ def cmd_goal_actions(args):
     gw = connect(load_config())
     try:
         query = {"limit": args.limit} if args.limit else None
-        out(gw.call_json("activity.goal_actions", path_params={"goal_id": args.id}, query=query))
+        try:
+            d = gw.call_json("activity.goal_actions", path_params={"goal_id": args.id}, query=query)
+        except GatewayError as e:
+            # `goals` ids (goal_...) are a different kind of goal; the server never knows them here.
+            if e.status == 404 and args.id.startswith("goal_"):
+                raise GatewayError(404, f"activity goal not found: {args.id} is a goal from `goals`; "
+                                        "use a goal_id from `activity --goals`") from None
+            raise
+        out(d)
     finally:
         gw.close()
 
@@ -1974,9 +2012,11 @@ def build_parser():
     p.set_defaults(fn=cmd_delete_turn)
     p = sub.add_parser("activity", help="list recent agent activity")
     p.add_argument("--limit", type=int, default=20); p.add_argument("--raw", action="store_true")
+    p.add_argument("--goals", action="store_true",
+                   help="list activity goals (as the web app shows them), with the goal_id for goal-actions")
     p.set_defaults(fn=cmd_activity)
-    p = sub.add_parser("goal-actions", help="list recorded activity actions for a goal")
-    p.add_argument("id", help="goal id from `goals`")
+    p = sub.add_parser("goal-actions", help="list recorded actions for an activity goal")
+    p.add_argument("id", help="goal_id from `activity --goals` (activity_thread:...), not an id from `goals`")
     p.add_argument("--limit", type=int, default=None)
     p.set_defaults(fn=cmd_goal_actions)
     p = sub.add_parser("task-pause", help="pause a scheduled task")

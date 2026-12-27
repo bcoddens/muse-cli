@@ -110,7 +110,9 @@ Noise-XX WebSocket to the user's personal VM, carrying protobuf envelopes.
 
 ## Testing
 
-- All tests: `uv run python -m unittest discover -s tests -v`
+- All tests: `uv run python -m unittest discover -s tests -v`. Voice tests
+  skip without the `voice` extra; add `--extra voice` after `uv run` to run
+  them as CI does.
 - One file: `uv run python -m unittest tests.test_media -v`
 - One test:
   `uv run python -m unittest tests.test_chat.DeletedSideChatRecoveryTest.test_is_not_found -v`
