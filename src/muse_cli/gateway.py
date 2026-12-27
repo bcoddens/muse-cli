@@ -105,6 +105,34 @@ class GatewayError(RuntimeError):
         self.payload = payload
 
 
+def server_reason(e):
+    """(code, message) from a gateway error body such as {"error": {...}}."""
+    body = e.payload
+    if isinstance(body, (bytes, bytearray)):
+        body = body.decode("utf-8", "replace")
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            return None, None
+    err = body.get("error") if isinstance(body, dict) else None
+    if isinstance(err, str):
+        return None, err
+    if not isinstance(err, dict):
+        return None, None
+    code = err.get("code") if isinstance(err.get("code"), str) else None
+    message = err.get("message") if isinstance(err.get("message"), str) else None
+    if e.status == 404 and code == "email_upstream_rejected" and message:
+        try:
+            problem = json.loads(message)
+        except ValueError:
+            return code, message
+        if isinstance(problem, dict) and problem.get("type") == "emailMailboxNotFound":
+            detail = problem.get("detail")
+            return "emailMailboxNotFound", detail if isinstance(detail, str) else None
+    return code, message
+
+
 def _hatch_headers(cookies, access_token=None):
     h = {
         "User-Agent": UA,

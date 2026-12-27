@@ -168,9 +168,19 @@ chat / feed / goals / ideas / sessions / ...
   where single-message deletion is disabled, `chat.delete_message` returns
   403 `chat.delete_message is disabled`.
 - `activity.list` returns `{days: [{date, count, activities: [...]}]}` with
-  Unicode isolates in titles. `activity.goal_actions` takes `goal_id` in the
-  path and optional `limit` query, returning `{actions, goal_action_count}`
-  or 404 `activity goal not found` when a goal has no recorded activity.
+  Unicode isolates in titles, and `next_cursor` (base64url JSON with
+  `goals: bool`). The web app also sends `limit`, `before` and
+  `capabilities=ACTIVITY_FEED_GOALS&capabilities=ACTIVITY_FEED_GOAL_ACTIONS_LAZY`
+  (repeated keys; a comma-joined or JSON value is ignored). With them the
+  entries are `type: "goal"` with `details: {goal: {id, name, subtitle,
+  status_title, icon, goal_kind, space_slug}, goal_action_count,
+  goal_actions, goal_actions_has_more, goal_actions_lazy, finish_status,
+  finish_message}` and the cursor says `goals: true`.
+- `activity.goal_actions` takes that `details.goal.id`
+  (`activity_thread:<uuid>`) as `goal_id` in the path, plus optional `limit`,
+  and returns `{goal_id, actions, goal_action_count, has_more, next_cursor}`.
+  Ids from `goals.list` (`goal_<hex>`) are a separate goal system: every one
+  returns 404 `activity goal not found`.
 - `connectors.list` returns `{connectors: [{id, name, state, needs_reauth,
   supports_multiple_accounts, is_custom, management_kind, ...}]}`.
   `connectors.accounts` returns 404 on single-account connectors.

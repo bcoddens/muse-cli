@@ -861,12 +861,54 @@ class NewCommandsTest(unittest.TestCase):
         }]}
         rows = self.run_cmd(cli.cmd_activity, gw, limit=10, raw=False)
         self.assertEqual(rows[0]["title"], "Updated: 1 file")
+        gw.call_json.assert_called_with("activity.list", query=None)
 
         gw.reset_mock()
         gw.call_json.return_value = {"actions": [], "goal_action_count": 0}
-        self.run_cmd(cli.cmd_goal_actions, gw, id="goal_1", limit=25)
-        gw.call_json.assert_called_with("activity.goal_actions", path_params={"goal_id": "goal_1"},
+        self.run_cmd(cli.cmd_goal_actions, gw, id="activity_thread:g1", limit=25)
+        gw.call_json.assert_called_with("activity.goal_actions", path_params={"goal_id": "activity_thread:g1"},
                                         query={"limit": 25})
+
+    def test_activity_goals_asks_for_goal_entries_and_shows_their_ids(self):
+        gw = MagicMock()
+        gw.call_json.return_value = {"days": [{"date": "2026-12-27", "activities": [{
+            "timestamp": "2026-12-27T13:00:00Z", "type": "goal", "status": "success", "message_id": "m1",
+            "details": {"goal": {"id": "activity_thread:g1", "name": "Find a \u2068chiropractor\u2069",
+                                  "subtitle": "Leuven", "status_title": "Searching"},
+                        "goal_action_count": 4}}]}]}
+        rows = self.run_cmd(cli.cmd_activity, gw, limit=10, raw=False, goals=True)
+        # Repeated keys (doseq), as the web app sends them; a joined string is ignored.
+        gw.call_json.assert_called_with("activity.list", query={"capabilities": [
+            "ACTIVITY_FEED_GOALS", "ACTIVITY_FEED_GOAL_ACTIONS_LAZY"]})
+        self.assertEqual(rows[0]["goal_id"], "activity_thread:g1")
+        self.assertEqual(rows[0]["name"], "Find a chiropractor")
+        self.assertEqual(rows[0]["goal_action_count"], 4)
+
+    def test_goal_actions_with_a_goals_id_points_at_activity_goals(self):
+        gw = MagicMock()
+        gw.call_json.side_effect = cli.GatewayError(
+            404, '{"ok":false,"error":{"code":"not_found","message":"activity goal not found"}}')
+        with self.assertRaises(cli.GatewayError) as e:
+            self.run_cmd(cli.cmd_goal_actions, gw, id="goal_4d40", limit=None)
+        self.assertIn("activity --goals", str(e.exception))
+        with self.assertRaises(cli.GatewayError) as e:
+            self.run_cmd(cli.cmd_goal_actions, gw, id="activity_thread:gone", limit=None)
+        self.assertNotIn("activity --goals", str(e.exception))
+
+    def test_email_without_a_mailbox_says_so(self):
+        gw = MagicMock()
+        problem = '{\\"type\\":\\"emailMailboxNotFound\\",\\"detail\\":\\"The requested Muse VM does not have a mailbox.\\"}'
+        gw.call_json.side_effect = cli.GatewayError(
+            404, '{"ok":false,"error":{"code":"email_upstream_rejected","message":"' + problem + '"}}')
+        with self.assertRaises(cli.GatewayError) as e:
+            self.run_cmd(cli.cmd_email, gw, cursor=None, raw=False)
+        self.assertIn("Muse Mail is not set up for this agent (emailMailboxNotFound)", str(e.exception))
+        self.assertNotIn("\\\\", str(e.exception))
+
+        gw.call_json.side_effect = cli.GatewayError(502, "upstream down")
+        with self.assertRaises(cli.GatewayError) as e:
+            self.run_cmd(cli.cmd_email, gw, cursor=None, raw=False)
+        self.assertNotIn("Muse Mail", str(e.exception))
 
     def test_connectors_commands(self):
         gw = MagicMock()
