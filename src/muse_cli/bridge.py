@@ -598,7 +598,8 @@ class Backend:
 
     def failed(self, err):
         self.failures += 1
-        if self.failures < FAILS_OFFLINE:
+        # A broken socket stays broken, so retrying on it only delays the reconnect.
+        if self.failures < FAILS_OFFLINE and not isinstance(err, ConnectionError):
             return
         self.drop_gw()
         self.backoff = min(BACKOFF_MAX, self.backoff * 2 or 2)
@@ -694,6 +695,9 @@ class Backend:
             rows = self.fetch_approvals()
         except AuthError as e:
             self.auth_lost(e)
+            return
+        except ConnectionError as e:
+            self.failed(e)
             return
         except (GatewayError, TimeoutError, OSError):
             # Sentinel may be absent for an account; keep chat online and retry.
@@ -1151,7 +1155,7 @@ def handle(backend, writer, raw):
         if not isinstance(method, str):
             raise BadRequest("a request is an object with 'id' and 'method'")
         result = backend.dispatch(method, req.get("params") or {})
-    except (BadRequest, AuthError, GatewayError, TimeoutError, OSError, VoiceCallError,
+    except (BadRequest, AuthError, GatewayError, TimeoutError, OSError, CurlError, VoiceCallError,
             DictationError, ValueError, TypeError) as e:
         backend.after.clear()
         writer.send({"id": rid, "error": backend.error_of(e)})
@@ -1202,8 +1206,8 @@ def serve(backend, fd, writer):
                 break
             try:
                 backend.tick()
-            except (AuthError, GatewayError, TimeoutError, OSError) as e:
-                backend.emit("log", {"level": "error", "text": f"poll failed: {e}"})
+            except (AuthError, GatewayError, TimeoutError, OSError, CurlError) as e:
+                backend.emit("log", {"level": "error", "text": f"poll failed: {error_text(e)}"})
     finally:
         backend.close()
 

@@ -1217,6 +1217,51 @@ class VoiceCallTest(unittest.TestCase):
         self.assertTrue(session.closed)
 
 
+class ConnectionLostTest(unittest.TestCase):
+    """The VM resetting the socket must not stop the bridge."""
+
+    def test_reset_during_approvals_poll_reconnects(self):
+        b, gw, clock, events = make()
+        b.dispatch("connect", {})
+        gw.fail = gateway.ConnectionLost("gateway connection lost: send error (curl error 55)")
+        clock.t = b.next_approvals
+        b.tick()
+        self.assertIsNone(b._gw)
+        self.assertIsNotNone(b.reconnect_at)
+        self.assertEqual(b.state[0], "offline")
+        gw.fail = None
+        clock.t = b.reconnect_at
+        b.tick()
+        self.assertEqual(b.state[0], "online")
+
+    def test_reset_during_chat_poll_goes_offline_at_once(self):
+        b, gw, clock, events = make()
+        b.dispatch("connect", {})
+        b.dispatch("open", {"session_id": None})
+        gw.fail = gateway.ConnectionLost("gone")
+        b.poll()
+        self.assertEqual(b.state[0], "offline")
+
+    def test_raw_curl_error_in_tick_does_not_end_serve(self):
+        b, gw, clock, events = make()
+        b.dispatch("connect", {})
+        r, w = os.pipe()
+        os.write(w, b'{"id": 1, "method": "identity", "params": {}}\n')
+        os.close(w)
+        ticks = []
+
+        def tick():
+            ticks.append(1)
+            raise CurlError("Failed to WS_SEND", code=55)
+        b.tick = tick
+        sent = []
+        writer = MagicMock()
+        writer.send.side_effect = sent.append
+        bridge.serve(b, r, writer)
+        self.assertTrue(ticks)
+        self.assertTrue(any(n == "log" and "poll failed" in d["text"] for n, d in events))
+
+
 class ApprovalTest(unittest.TestCase):
     def test_normalize_pending_newest_and_expiry(self):
         now = 10_000
