@@ -61,6 +61,12 @@ To install without opening the app, replace `| bash` with
 the launch automatically. Set `MUSE_CLI_NO_BUN=1` the same way to skip Bun; bare
 `muse-cli` then opens the plain chat.
 
+Run from a clone (`bash install.sh`), the installer installs that checkout
+instead of the PyPI release, editable, so your local changes apply without
+reinstalling. `muse-cli update` would put the PyPI release back; rerun
+`bash install.sh` instead. Set `MUSE_CLI_FROM_PYPI=1` to install from PyPI
+anyway.
+
 Already use Python tools? Install the package directly:
 
 ```bash

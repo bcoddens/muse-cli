@@ -104,7 +104,9 @@ Noise-XX WebSocket to the user's personal VM, carrying protobuf envelopes.
   `MUSE_CLI_TUI_DIR` (run the app from this directory instead of the cache),
   `MUSE_CLI_DEMO=1` (same as `tui --demo`). The installers also read
   `MUSE_CLI_NO_LAUNCH=1` (do not open the app) and `MUSE_CLI_NO_BUN=1`
-  (skip Bun).
+  (skip Bun). `bash install.sh` from a checkout installs that checkout,
+  editable; `MUSE_CLI_FROM_PYPI=1` keeps PyPI. `install.ps1` always uses
+  PyPI.
 
 ## Testing
 
