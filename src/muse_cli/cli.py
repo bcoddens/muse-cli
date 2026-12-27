@@ -1801,6 +1801,7 @@ def build_parser():
         "\n"
         "Easiest on every system: log in at https://muse.ai/ in Firefox, then run\n"
         "this command. Nothing else needs installing, and Firefox can stay open.\n"
+        "Under WSL it also finds Windows Firefox profiles under /mnt/c/Users.\n"
         "\n"
         "On macOS it also reads Chrome, Brave, Arc, Edge or Chromium directly\n"
         "(tried before Firefox). macOS asks once to let `security` use the\n"

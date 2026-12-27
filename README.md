@@ -117,6 +117,7 @@ debugging port, no keychain prompt, and Firefox can stay open. Success looks
 like `saved 10 muse.ai cookies to ... (from firefox (abc123.default-release))`.
 Every Firefox profile is checked and the newest login wins. Container tabs and
 private windows are not read. Force this route with `--browser firefox`.
+Under WSL, the Windows Firefox profiles in `/mnt/c/Users/*` are checked too.
 
 ### On a Mac (Chrome, Brave, Arc, Edge or Chromium)
 

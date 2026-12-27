@@ -406,6 +406,35 @@ class FirefoxRootsTest(unittest.TestCase):
         self.assertTrue(any(r.startswith("/local/Packages/Mozilla.Firefox_") and r.endswith("/Firefox/Profiles")
                             for r in self.roots("win32", APPDATA="/roaming", LOCALAPPDATA="/local")))
 
+    def test_wsl_also_looks_in_windows_user_folders(self):
+        with tempfile.TemporaryDirectory() as users:
+            os.makedirs(os.path.join(users, "bart"))
+            with patch.object(browsers, "WSL_USERS", users):
+                roots = self.roots("linux", WSL_DISTRO_NAME="Ubuntu")
+            users = users.replace(os.sep, "/")
+        self.assertIn(users + "/bart/AppData/Roaming/Mozilla/Firefox/Profiles", roots)
+        self.assertTrue(any("/Packages/Mozilla.Firefox_" in r for r in roots))
+
+    def test_plain_linux_skips_windows_folders(self):
+        with patch.object(browsers, "_is_wsl", return_value=False):
+            roots = self.roots("linux")
+        self.assertFalse(any("AppData" in r for r in roots))
+
+    def test_end_to_end_reads_a_windows_profile_under_wsl(self):
+        with tempfile.TemporaryDirectory() as users:
+            profile = os.path.join(users, "bart", "AppData", "Roaming", "Mozilla", "Firefox", "Profiles", "x.default")
+            os.makedirs(profile)
+            db = sqlite3.connect(os.path.join(profile, "cookies.sqlite"))
+            db.execute("CREATE TABLE moz_cookies (host, name, path, isSecure, expiry, value, originAttributes)")
+            db.execute("INSERT INTO moz_cookies VALUES ('.muse.ai', 'hatch_sess', '/', 1, 0, 'v', '')")
+            db.commit()
+            db.close()
+            with patch.object(browsers, "WSL_USERS", users), patch.object(browsers, "_is_wsl", return_value=True), \
+                    patch.object(browsers.sys, "platform", "linux"):
+                jar, source = browsers.read_firefox_cookies()
+        self.assertEqual(source, "firefox (x.default)")
+        self.assertEqual([c["name"] for c in jar], ["hatch_sess"])
+
 
 if __name__ == "__main__":
     unittest.main()

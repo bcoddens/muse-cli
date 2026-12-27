@@ -57,6 +57,7 @@ https://muse.ai/ there and confirm, then run `muse-cli auth export` (no
 prompt, no Node.js; Firefox may stay open). Success ends with
 `(from firefox (<profile>))`. Force it with `--browser firefox`. Plain
 `auth export` already tries Firefox, after Chromium browsers on macOS.
+Under WSL it also reads the Windows Firefox profiles in `/mnt/c/Users/*`.
 
 ### 2a. macOS: read the browser directly (try this first)
 

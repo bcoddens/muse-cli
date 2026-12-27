@@ -84,21 +84,45 @@ def _file_stamp(path):
     return s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
 
 
+# Where WSL mounts the Windows system drive's user folders.
+WSL_USERS = "/mnt/c/Users"
+
+
+def _windows_roots(appdata, localappdata):
+    return [os.path.join(appdata, "Mozilla", "Firefox", "Profiles"),
+            # The Microsoft Store package keeps its own copy of AppData.
+            os.path.join(localappdata, "Packages", "Mozilla.Firefox_n80bbvh6b1yt2",
+                         "LocalCache", "Roaming", "Mozilla", "Firefox", "Profiles")]
+
+
+def _is_wsl():
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        with open("/proc/sys/kernel/osrelease") as f:
+            return "microsoft" in f.read().lower()
+    except OSError:
+        return False
+
+
 def firefox_roots():
     """Directories that hold Firefox profile folders on this system."""
     if sys.platform == "win32":
-        return [os.path.join(os.environ.get("APPDATA", ""), "Mozilla", "Firefox", "Profiles"),
-                # The Microsoft Store package keeps its own copy of AppData.
-                os.path.join(os.environ.get("LOCALAPPDATA", ""), "Packages", "Mozilla.Firefox_n80bbvh6b1yt2",
-                             "LocalCache", "Roaming", "Mozilla", "Firefox", "Profiles")]
+        return _windows_roots(os.environ.get("APPDATA", ""), os.environ.get("LOCALAPPDATA", ""))
     if sys.platform == "darwin":
         return [os.path.join(SUPPORT, "Firefox", "Profiles")]
     home = os.path.expanduser("~")
     # New profiles live under XDG_CONFIG_HOME since Firefox 147.
     config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
-    return [os.path.join(config, "mozilla", "firefox")] + [os.path.join(home, rel) for rel in (
+    roots = [os.path.join(config, "mozilla", "firefox")] + [os.path.join(home, rel) for rel in (
         ".mozilla/firefox", "snap/firefox/common/.mozilla/firefox",
         ".var/app/org.mozilla.firefox/.mozilla/firefox")]
+    if _is_wsl():
+        # Under WSL the browser usually runs on Windows; its profiles sit on the C: drive.
+        for user in sorted(glob.glob(os.path.join(glob.escape(WSL_USERS), "*", ""))):
+            roots += _windows_roots(os.path.join(user, "AppData", "Roaming"),
+                                    os.path.join(user, "AppData", "Local"))
+    return roots
 
 
 def _firefox_expires(expiry):
