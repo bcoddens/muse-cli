@@ -83,6 +83,42 @@ class InstallerTest(unittest.TestCase):
             self.assertNotIn("curl", out)
             self.assertIn(f"-File {INSTALL_PS1}", out)
 
+    @unittest.skipUnless(shutil.which("bash") and os.name != "nt", "needs bash")
+    def test_run_from_a_checkout_installs_that_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            stubs = tmp / "stubs"
+            stubs.mkdir()
+            log = tmp / "log"
+            for name, body in {
+                "uv": f'[ "$1 $2" = "tool dir" ] && echo "{stubs}"; echo "uv $*" >> "{log}"; exit 0',
+                "muse-cli": "echo stub",
+                "curl": "exit 1",
+            }.items():
+                (stubs / name).write_text(f"#!/bin/bash\n{body}\n")
+                (stubs / name).chmod(0o755)
+            checkout = tmp / "checkout"
+            (checkout / "src" / "muse_cli").mkdir(parents=True)
+            (checkout / "pyproject.toml").write_text("")
+            (checkout / "src" / "muse_cli" / "__init__.py").write_text("")
+            shutil.copy(INSTALL_SH, checkout / "install.sh")
+            env = {"PATH": f"{stubs}:/usr/bin:/bin", "HOME": str(tmp), "MUSE_CLI_NO_BUN": "1"}
+
+            def installs(cmd, **extra):
+                log.write_text("")
+                r = subprocess.run(["bash", "-c", cmd], cwd=checkout, env={**env, **extra},
+                                   capture_output=True, text=True, check=False)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return [l for l in log.read_text().splitlines() if l.startswith("uv tool install")]
+
+            self.assertEqual(installs("bash install.sh"),
+                             [f"uv tool install --force --editable {checkout}[voice]"])
+            pypi = ["uv tool install --upgrade muse-cli[voice]"]
+            self.assertEqual(installs("cat install.sh | bash"), pypi)
+            self.assertEqual(installs("bash install.sh", MUSE_CLI_FROM_PYPI="1"), pypi)
+            # A copy of the script outside a checkout still installs from PyPI.
+            shutil.copy(INSTALL_SH, tmp / "install.sh")
+            self.assertEqual(installs(f'bash "{tmp}/install.sh"'), pypi)
 
     @unittest.skipUnless(shutil.which("bash") and os.name != "nt", "needs bash and a pty")
     def test_launch_falls_back_to_chat_without_bun(self):

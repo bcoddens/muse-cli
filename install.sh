@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # muse-cli installer: the CLI (from PyPI, via uv), the agent skill, and Bun for
 # the full-screen app. Installs whatever is missing and checks each step.
+# Run from a checkout (bash install.sh), it installs that checkout instead,
+# editable; MUSE_CLI_FROM_PYPI=1 keeps PyPI.
 # macOS, Linux, WSL, and Git Bash on Windows (which hands off to install.ps1):
 #   curl -fsSL https://raw.githubusercontent.com/nikships/muse-cli/main/install.sh | bash
 # Windows PowerShell:
@@ -45,6 +47,15 @@ esac
 
 command -v curl >/dev/null || fail "curl not found; install curl with your package manager and rerun"
 
+# Piped through curl, BASH_SOURCE is empty, so only a script run from a
+# checkout installs that checkout.
+SRC_DIR=""
+src="${BASH_SOURCE[0]:-}"
+if [ -n "$src" ] && [ "${MUSE_CLI_FROM_PYPI:-}" != 1 ]; then
+  dir="$(cd "$(dirname "$src")" && pwd)"
+  [ -f "$dir/pyproject.toml" ] && [ -f "$dir/src/muse_cli/__init__.py" ] && SRC_DIR="$dir"
+fi
+
 # A shell opened before uv was installed may not have ~/.local/bin yet.
 command -v uv >/dev/null || [ ! -x "$HOME/.local/bin/uv" ] || export PATH="$HOME/.local/bin:$PATH"
 if ! command -v uv >/dev/null; then
@@ -55,13 +66,22 @@ fi
 command -v uv >/dev/null || fail "uv not found after install"
 echo "uv: $(uv --version 2>/dev/null)"
 
-echo "installing $BIN_NAME with uv"
 # Voice calls need compiled audio packages, which not every machine has a build of.
-if ! uv tool install --upgrade "muse-cli[voice]"; then
-  echo "could not install voice call support, installing $BIN_NAME without it"
-  if ! uv tool install --upgrade muse-cli; then
-    echo "PyPI install failed, installing from $REPO_URL"
-    uv tool install --upgrade "git+$REPO_URL" || fail "uv tool install failed"
+if [ -n "$SRC_DIR" ]; then
+  # Editable, so later edits and pulls in the checkout apply without reinstalling.
+  echo "installing $BIN_NAME with uv from the checkout at $SRC_DIR"
+  if ! uv tool install --force --editable "$SRC_DIR[voice]"; then
+    echo "could not install voice call support, installing $BIN_NAME without it"
+    uv tool install --force --editable "$SRC_DIR" || fail "uv tool install failed"
+  fi
+else
+  echo "installing $BIN_NAME with uv"
+  if ! uv tool install --upgrade "muse-cli[voice]"; then
+    echo "could not install voice call support, installing $BIN_NAME without it"
+    if ! uv tool install --upgrade muse-cli; then
+      echo "PyPI install failed, installing from $REPO_URL"
+      uv tool install --upgrade "git+$REPO_URL" || fail "uv tool install failed"
+    fi
   fi
 fi
 
@@ -219,5 +239,10 @@ fi
 echo
 echo "Full write-up: https://github.com/nikships/muse-cli#log-in-once"
 echo
-echo "Updates: in a terminal, $BIN_NAME notices a newer PyPI release once a day."
-echo "Upgrade with: $BIN_NAME update"
+if [ -n "$SRC_DIR" ]; then
+  echo "Installed from $SRC_DIR: edits there apply at once. '$BIN_NAME update'"
+  echo "would replace it with the PyPI release; rerun this script instead."
+else
+  echo "Updates: in a terminal, $BIN_NAME notices a newer PyPI release once a day."
+  echo "Upgrade with: $BIN_NAME update"
+fi
